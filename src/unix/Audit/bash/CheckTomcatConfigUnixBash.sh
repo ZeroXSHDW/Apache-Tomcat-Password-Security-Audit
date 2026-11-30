@@ -262,16 +262,18 @@ detect_password_type() {
     local type="Unknown"
     local is_secure=0
 
+    # Check if password contains non-hex, non-colon characters → Plaintext
     if ! [[ "$password" =~ ^[0-9a-fA-F:]+$ ]]; then
         type="Plaintext"
         is_secure=0
+    # Check for salted hash pattern: hex:hex (e.g., Salted_MD5, Salted_PBKDF2)
     elif [[ "$password" =~ ^([0-9a-fA-F]+):([0-9a-fA-F]+)$ ]]; then
         local hash_part="${BASH_REMATCH[1]}"
         local hash_length=${#hash_part}
-        if [ "$hash_length" -eq 32 ] && [[ "$hash_part" =~ ^[0-9a-fA-F]{32}$ ]]; then
+        if [ "$hash_length" -eq 32 ]; then
             type="Salted_MD5"
             is_secure=0
-        elif [ "$hash_length" -ge 32 ] && [[ "$hash_part" =~ ^[0-9a-fA-F]+$ ]]; then
+        elif [ "$hash_length" -ge 32 ]; then
             type="Salted_PBKDF2"
             is_secure=1
         else
@@ -279,6 +281,7 @@ detect_password_type() {
             is_secure=0
         fi
     else
+        # No colon: check for known hash lengths
         local length=${#password}
         if [ "$length" -eq 32 ] && [[ "$password" =~ ^[0-9a-fA-F]{32}$ ]]; then
             type="Hashed_MD5"
@@ -292,6 +295,10 @@ detect_password_type() {
         elif [ "$length" -eq 128 ] && [[ "$password" =~ ^[0-9a-fA-F]{128}$ ]]; then
             type="Hashed_SHA512"
             is_secure=1
+        else
+            # Not a recognized hash format → Plaintext
+            type="Plaintext"
+            is_secure=0
         fi
     fi
 
@@ -309,11 +316,12 @@ check_config_compliance() {
 
     if [ "$tomcat_version" = "7.0" ]; then
         if [ "$credential_handler" = "org.apache.catalina.realm.MessageDigestCredentialHandler" ] && \
-           [ "$algorithm" = "SHA-256" ]; then
+           [ "$algorithm" = "SHA-256" ] && \
+           [ "$iterations" -ge 10000 ] && [ "$salt_length" -ge 16 ]; then
             config_status="Compliant for Tomcat 7.0"
         else
-            write_log "  - Tomcat 7.0 requires MessageDigestCredentialHandler with SHA-256" 2
-            write_log "  - Recommendation: Configure MessageDigestCredentialHandler with algorithm='SHA-256'" 2
+            write_log "  - Tomcat 7.0 requires MessageDigestCredentialHandler with SHA-256, iterations >= 10000, saltLength >= 16" 2
+            write_log "  - Recommendation: Configure MessageDigestCredentialHandler with algorithm='SHA-256', iterations='10000', saltLength='16'" 2
         fi
     elif [ "$tomcat_version" = "8.0" ] || [ "$tomcat_version" = "8.5" ]; then
         if [ "$credential_handler" = "org.apache.catalina.realm.MessageDigestCredentialHandler" ] && \
@@ -354,14 +362,14 @@ audit_server_xml() {
         return 1
     fi
 
-    local realm_line=$(grep -E "org.apache.catalina.realm.(UserDatabaseRealm|MemoryRealm)" "$server_xml_path")
+    local realm_line=$(grep -E "org\.apache\.catalina\.realm\.(UserDatabaseRealm|MemoryRealm)" "$server_xml_path")
     if [ -z "$realm_line" ]; then
         write_log "Warning: No UserDatabaseRealm or MemoryRealm found in $server_xml_path"
         echo "$credential_handler $algorithm $iterations $salt_length"
         return
     fi
 
-    local ch_line=$(awk '/<CredentialHandler/,/\/>/' "$server_xml_path" | tr -d '\n' | sed 's/.*<CredentialHandler\s*\([^>]*\)\/>.*/\1/')
+    local ch_line=$(awk -F'"' '/<CredentialHandler/ {for(i=1;i<=NF;i++){if($i=="className") {print $(i+2)}}; if($i=="algorithm") {print $(i+2)}}; if($i=="iterations") {print $(i+2)}}; if($i=="saltLength") {print $(i+2)}}' "$server_xml_path" | tr -d '\n' | head -n 1)
     if [ -n "$ch_line" ]; then
         credential_handler=$(echo "$ch_line" | grep -o 'className="[^"]*"' | sed 's/className="\([^"]*\)"/\1/' || echo "Unknown")
         algorithm=$(echo "$ch_line" | grep -o 'algorithm="[^"]*"' | sed 's/algorithm="\([^"]*\)"/\1/' || echo "None")
@@ -832,7 +840,7 @@ audit_tomcat_config() {
                             elif [ "$tomcat_version" = "8.0" ] || [ "$tomcat_version" = "8.5" ]; then
                                 if [ "$credential_handler" = "None" ] || \
                                    [[ ! "$algorithm" =~ ^(SHA-256|SHA-512)$ ]] || \
-                                   [ "$iterations" -lt 16 ] || [ "$salt_length" -lt 16 ]; then
+                                   [ "$iterations" -lt 10000 ] || [ "$salt_length" -lt 16 ]; then
                                     compliance_status="Non-compliant"
                                     issues+=("PBKDF2 requires compatible handler.")
                                 else

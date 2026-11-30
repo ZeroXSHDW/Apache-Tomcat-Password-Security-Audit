@@ -290,15 +290,26 @@ foreach ($user in $users) {
         Write-Host ("    {0,-8} | {1,-13} | {2}" -f $username, $passwordType, $complianceStatus)
         continue
     }
-    $passwordType = switch -Regex ($password) {
-        "^[a-f0-9]{32}$" { "Hashed_MD5" }
-        "^[a-f0-9]{40}$" { "Hashed_SHA1" }
-        "^[a-f0-9]{64}$" { "Hashed_SHA256" }
-        "^[a-f0-9]{128}$" { "Hashed_SHA512" }
-        "^[a-f0-9]{32}:[a-f0-9]{16}$" { "Salted_MD5" }
-        "^[a-f0-9]{32}:[a-f0-9]{16}$" { "Salted_PBKDF2" }
-        default { "Plaintext" }
+    $passwordType = ""
+if ($password -match "^[a-f0-9]{32}:[a-f0-9]+$") {
+    $hashPart = $Matches[0].Substring(0, 32)
+    $hashLength = $hashPart.Length
+    if ($hashLength -eq 32) {
+        $passwordType = "Salted_MD5"
+    } else {
+        $passwordType = "Salted_PBKDF2"
     }
+} elseif ($password -match "^[a-f0-9]{32}$") {
+    $passwordType = "Hashed_MD5"
+} elseif ($password -match "^[a-f0-9]{40}$") {
+    $passwordType = "Hashed_SHA1"
+} elseif ($password -match "^[a-f0-9]{64}$") {
+    $passwordType = "Hashed_SHA256"
+} elseif ($password -match "^[a-f0-9]{128}$") {
+    $passwordType = "Hashed_SHA512"
+} else {
+    $passwordType = "Plaintext"
+}
     $complianceStatus = ""
     if ($passwordType -eq "Plaintext") {
         $complianceStatus = "Non-compliant"

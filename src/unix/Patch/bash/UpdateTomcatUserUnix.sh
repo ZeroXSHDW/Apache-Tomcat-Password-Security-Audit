@@ -173,7 +173,14 @@ generate_hash() {
         9.0|10.0|10.1) algo="PBKDF2WithHmacSHA512"; iterations="-i 10000"; salt="-s 16";;
         *) algo="SHA-512"; iterations="-i 10000"; salt="-s 16";;
     esac
-    local cmd="$digest -a $algo ${iterations:-} ${salt:-} $password"
+    local cmd="$digest -a $algo"
+    if [ -n "$iterations" ]; then
+        cmd="$cmd $iterations"
+    fi
+    if [ -n "$salt" ]; then
+        cmd="$cmd $salt"
+    fi
+    cmd="$cmd $password"
     local hash=$($cmd 2>/dev/null | grep -o '[0-9a-fA-F:]*$')
     if [ -z "$hash" ]; then error_exit "Failed to generate hash for $password"; fi
     echo "$hash"
@@ -283,7 +290,7 @@ update_all_users() {
             echo "    • Old password:  $pw   (Plaintext, ❌ Non-compliant)"
             echo "    • New password:  $hash   ($new_type, ✅ Compliant)"
             echo
-            sed "/<user.*username=\"$username\"/s#password=\"[^\"]*\"#password=\"$hash\"#" "$tmp_xml" > "${tmp_xml}.new" && mv "${tmp_xml}.new" "$tmp_xml"
+            sed -i 's|username="'$username'"[^>]*password="[^"]*"|username="'$username'" password="'$hash'"|' "$tmp_xml"
         fi
     done
     mv "$tmp_xml" "$users_xml"
@@ -325,30 +332,33 @@ update_server_xml() {
     [ -z "$before_block" ] && before_block="(none found)"
 
     local tmp="${server_xml}.new"
+    # Remove existing CredentialHandler and insert new one before </Realm>
     awk -v handler="$handler" '
-    BEGIN {in_realm=0}
+    BEGIN {in_realm=0; handler_printed=0}
     {
-        if ($0 ~ /<Realm/ && $0 ~ /UserDatabaseRealm/) {
-            if ($0 ~ /\/>/) {
-                sub(/\/>/, ">", $0)
-                print $0
-                print "    " handler
-                print "</Realm>"
-                next
-            } else {
-                print $0
+        if ($0 ~ /<Realm/) {
+            if ($0 ~ /UserDatabaseRealm/) {
                 in_realm=1
-                next
             }
         }
         if (in_realm == 1) {
-            print "    " handler
-            in_realm=0
+            if ($0 ~ /<CredentialHandler/) {
+                handler_printed=0
+                next  # skip existing handler
+            }
+            if ($0 ~ /<\/Realm>/) {
+                # Print the handler before the closing tag
+                if (!handler_printed) {
+                    print handler
+                    handler_printed=1
+                }
+                in_realm=0
+            }
         }
         print $0
     }
-    END { }
     ' "$server_xml" > "$tmp"
+    mv "$tmp" "$server_xml"
     mv "$tmp" "$server_xml"
 
     after_block=$(awk '/<CredentialHandler/{flag=1} flag; /\/>/{flag=0}' "$server_xml" | tr '\n' ' ' | sed 's/^ *//;s/ *$//')
