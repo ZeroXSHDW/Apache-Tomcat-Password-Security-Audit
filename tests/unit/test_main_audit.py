@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import os
+import tempfile  # Fixed: was missing import that caused NameError
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'unix', 'Audit', 'python'))
 
@@ -105,16 +106,16 @@ class TestParseServerXml:
         xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
                        '<Server>'
                        '    <Service>'
-                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm"/>'
+                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                       '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="MD5"/>'
+                       '        </Realm>'
                        '    </Service>'
                        '</Server>')
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            # Add CredentialHandler explicitly
-            full_xml = xml_content + '<CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="MD5"/>'
-            with open(server_xml := os.path.join(tmp, "server.xml"), 'w') as f:
-                f.write(full_xml)
+            with open(server_xml, 'w') as f:
+                f.write(xml_content)
 
             config = parse_server_xml(server_xml)
             assert config.credential_handler == "org.apache.catalina.realm.MessageDigestCredentialHandler"
@@ -127,16 +128,17 @@ class TestParseServerXml:
         xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
                        '<Server>'
                        '    <Service>'
-                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm"/>'
+                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                       '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" '
+                       '                                 algorithm="SHA-256" iterations="10000" saltLength="16"/>'
+                       '        </Realm>'
                        '    </Service>'
                        '</Server>')
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            full_xml = xml_content + ('<CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" '
-                                      'algorithm="SHA-256" iterations="10000" saltLength="16"/>')
-            with open(server_xml := os.path.join(tmp, "server.xml"), 'w') as f:
-                f.write(full_xml)
+            with open(server_xml, 'w') as f:
+                f.write(xml_content)
 
             config = parse_server_xml(server_xml)
             assert config.credential_handler == "org.apache.catalina.realm.MessageDigestCredentialHandler"
@@ -370,3 +372,142 @@ class TestFindTomcatConfig:
         """Test finding config with non-existing path."""
         result = find_tomcat_config(custom_path="/nonexistent/path")
         assert result is None, f"Expected None, got {result}"
+
+
+class TestAdditionalComplianceScenarios:
+    """Additional compliance tests for edge cases and all supported versions."""
+
+    def test_85_compliant_sha512(self):
+        """Test 8.5 compliance with SHA-512."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.5", config, user)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_85_non_compliant_sha256(self):
+        """Test 8.5 non-compliant with SHA-256 (should use SHA-512)."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.5", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_100_compliant_pbkdf2(self):
+        """Test 10.0 compliance with PBKDF2."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
+            algorithm="PBKDF2WithHmacSHA512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("10.0", config, user)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_101_compliant_pbkdf2(self):
+        """Test 10.1 compliance with PBKDF2."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
+            algorithm="PBKDF2WithHmacSHA512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("10.1", config, user)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_100_101_pbkdf2_user_compliant(self):
+        """Test 10.0/10.1 user with PBKDF2 password is compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
+            algorithm="PBKDF2WithHmacSHA512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="r")
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        
+        result = check_user_compliance("10.0", user, config)
+        assert result == "Compliant", f"Expected Compliant for 10.0, got {result}"
+        
+        result = check_user_compliance("10.1", user, config)
+        assert result == "Compliant", f"Expected Compliant for 10.1, got {result}"
+
+    def test_100_sha256_user_non_compliant(self):
+        """Test 10.0 user with SHA-256 password is non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774", roles="r")
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("10.0", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_85_sha512_user_compliant(self):
+        """Test 8.5 user with SHA-512 password is compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="eede1e3b1840e3a3c2283ff623e3db6b4d8abfad6bded83fd36f9db08e7c3f2c2df0b5b7e6c9c0d1ebfe7e3b3c3d8b0e7f9d0c1f7e6b4c3b2a1f0e9d8c7b6a5f", roles="r")
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("8.5", user, config)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_85_sha512_user_non_compliant_no_handler(self):
+        """Test 8.5 user with SHA-512 password but no credential handler."""
+        config = ServerConfig()  # No handler configured
+        user = UserInfo(username="test", password="eede1e3b1840e3a3c2283ff623e3db6b4d8abfad6bded83fd36f9db08e7c3f2c2df0b5b7e6c9c0d1ebfe7e3b3c3d8b0e7f9d0c1f7e6b4c3b2a1f0e9d8c7b6a5f", roles="r")
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("8.5", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_unknown_version_non_compliant(self):
+        """Test unknown version returns Non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("11.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_unsufficient_iterations_non_compliant(self):
+        """Test with insufficient iterations is non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=100,  # Too low
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("7.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_unsufficient_salt_length_non_compliant(self):
+        """Test with insufficient salt length is non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=4  # Too low
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("7.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"

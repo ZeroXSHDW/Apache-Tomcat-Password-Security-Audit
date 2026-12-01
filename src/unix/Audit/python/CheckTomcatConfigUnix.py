@@ -351,9 +351,7 @@ def check_user_compliance(
             # SHA-256 is secure for 7.0
             return "Compliant"
         elif tomcat_version in ("8.0", "8.5"):
-            # SHA-256 is not recommended for 8.x
-            if config.algorithm == "SHA-256" and config.iterations >= 10000:
-                return "Compliant"
+            # SHA-256 is not recommended for 8.x; SHA-512 is the required algorithm
             return "Non-compliant"
         else:
             # 9.0+ requires PBKDF2WithHmacSHA512
