@@ -369,15 +369,22 @@ audit_server_xml() {
         return
     fi
 
-    local ch_line=$(awk -F'"' '/<CredentialHandler/ {for(i=1;i<=NF;i++){if($i=="className") {print $(i+2)}}; if($i=="algorithm") {print $(i+2)}}; if($i=="iterations") {print $(i+2)}}; if($i=="saltLength") {print $(i+2)}}' "$server_xml_path" | tr -d '\n' | head -n 1)
+    # Extract CredentialHandler attributes - flatten multi-line XML for parsing
+    local ch_line=$(cat "$server_xml_path" | sed ':a;N;$!ba;s/\n/ /g' | grep -oP '<CredentialHandler[^>]*/>')
     if [ -n "$ch_line" ]; then
-        credential_handler=$(echo "$ch_line" | grep -o 'className="[^"]*"' | sed 's/className="\([^"]*\)"/\1/' || echo "Unknown")
-        algorithm=$(echo "$ch_line" | grep -o 'algorithm="[^"]*"' | sed 's/algorithm="\([^"]*\)"/\1/' || echo "None")
-        iterations=$(echo "$ch_line" | grep -o 'iterations="[0-9]*"' | sed 's/iterations="\([0-9]*\)"/\1/' || echo "0")
-        salt_length=$(echo "$ch_line" | grep -o 'saltLength="[0-9]*"' | sed 's/saltLength="\([0-9]*\)"/\1/' || echo "0")
+        credential_handler=$(echo "$ch_line" | grep -oP 'className="[^"]*"' | sed 's/className="\([^"]*\)"/\1/' || echo "Unknown")
+        algorithm=$(echo "$ch_line" | grep -oP 'algorithm="[^"]*"' | sed 's/algorithm="\([^"]*\)"/\1/' || echo "None")
+        iterations=$(echo "$ch_line" | grep -oP 'iterations="[0-9]*"' | sed 's/iterations="\([0-9]*\)"/\1/' || echo "0")
+        salt_length=$(echo "$ch_line" | grep -oP 'saltLength="[0-9]*"' | sed 's/saltLength="\([0-9]*\)"/\1/' || echo "0")
+    else
+        credential_handler="None"
+        algorithm="None"
+        iterations=0
+        salt_length=0
     fi
 
     echo "$credential_handler $algorithm $iterations $salt_length"
+}
 }
 
 # Validate Tomcat installation

@@ -242,8 +242,8 @@ try {
                         "^[a-f0-9]{40}$" { "Hashed_SHA1" }
                         "^[a-f0-9]{64}$" { "Hashed_SHA256" }
                         "^[a-f0-9]{128}$" { "Hashed_SHA512" }
-                        "^[a-f0-9]{32}:[a-f0-9]{16}$" { "Salted_MD5" }
-                        "^[a-f0-9]{32}:[a-f0-9]{16}$" { "Salted_PBKDF2" }
+                        "^[a-f0-9]{32}:[a-f0-9]+$" { "Salted_MD5" }
+                        "^[a-f0-9]{33,}:[a-f0-9]+$" { "Salted_PBKDF2" }
                         default { "Plaintext" }
                     }
                     $complianceStatus = ""
