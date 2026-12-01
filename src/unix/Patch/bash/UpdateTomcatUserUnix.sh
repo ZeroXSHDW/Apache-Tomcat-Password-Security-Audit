@@ -359,7 +359,6 @@ update_server_xml() {
     }
     ' "$server_xml" > "$tmp"
     mv "$tmp" "$server_xml"
-    mv "$tmp" "$server_xml"
 
     after_block=$(awk '/<CredentialHandler/{flag=1} flag; /\/>/{flag=0}' "$server_xml" | tr '\n' ' ' | sed 's/^ *//;s/ *$//')
     [ -z "$after_block" ] && after_block="(none found)"

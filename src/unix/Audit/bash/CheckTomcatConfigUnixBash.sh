@@ -405,7 +405,6 @@ audit_server_xml() {
 
     echo "$credential_handler $algorithm $iterations $salt_length"
 }
-}
 
 # Validate Tomcat installation
 validate_tomcat_installation() {

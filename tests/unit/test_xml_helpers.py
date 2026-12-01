@@ -12,11 +12,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-HELPERS = Path(__file__).resolve().parents[1] / "Audit" / "unix" / "test_config_unix.py"
+HELPERS = Path(__file__).resolve().parents[1] / "Audit" / "unix" / "xml_helpers.py"
 
 
 def _load_module(home: Path):
-    spec = importlib.util.spec_from_file_location("test_config_unix", HELPERS)
+    spec = importlib.util.spec_from_file_location("xml_helpers", HELPERS)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Cannot load {HELPERS}")
     module = importlib.util.module_from_spec(spec)

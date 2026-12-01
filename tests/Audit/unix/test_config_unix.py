@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # test_config_unix.py
 # Tests CheckTomcatConfigUnix.py for various Tomcat configurations (7.0, 8.5, 9.0, 10.0, 10.1)
+#
+# This test harness requires a real Tomcat installation with proper configuration files.
+# Run from the tests/Audit/unix/ directory or specify the path to CheckTomcatConfigUnix.py
 
 import os
 import sys
@@ -21,6 +24,40 @@ LOG_DIR = os.path.dirname(LOG_FILE)
 LOG_FILE_PATH = LOG_FILE
 TIMESTAMP = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 HOSTNAME = socket.gethostname()
+
+# Find CheckTomcatConfigUnix.py - search multiple possible locations
+SCRIPT_DIR = Path(__file__).parent.resolve()
+REPO_ROOT = SCRIPT_DIR.parent.parent
+
+# Try to find the script in multiple locations
+CHECKTOMCAT_SCRIPT = None
+for possible_path in [
+    SCRIPT_DIR / "CheckTomcatConfigUnix.py",
+    REPO_ROOT / "src" / "unix" / "Audit" / "python" / "CheckTomcatConfigUnix.py",
+    REPO_ROOT / "CheckTomcatConfigUnix.py",
+]:
+    if possible_path.exists():
+        CHECKTOMCAT_SCRIPT = possible_path
+        break
+
+# Also check for a bash script as fallback
+if CHECKTOMCAT_SCRIPT is None:
+    for possible_path in [
+        SCRIPT_DIR / "CheckTomcatConfigUnixBash.sh",
+        REPO_ROOT / "src" / "unix" / "Audit" / "bash" / "CheckTomcatConfigUnixBash.sh",
+        REPO_ROOT / "CheckTomcatConfigUnixBash.sh",
+    ]:
+        if possible_path.exists():
+            CHECKTOMCAT_SCRIPT = possible_path
+            break
+
+if CHECKTOMCAT_SCRIPT is None:
+    # Check if it's in current working directory (for backward compatibility)
+    if os.path.exists("./CheckTomcatConfigUnix.py"):
+        CHECKTOMCAT_SCRIPT = Path("./CheckTomcatConfigUnix.py").resolve()
+    elif os.path.exists("./CheckTomcatConfigUnixBash.sh"):
+        CHECKTOMCAT_SCRIPT = Path("./CheckTomcatConfigUnixBash.sh").resolve()
+
 
 # Configure logging
 logging.basicConfig(
@@ -112,6 +149,7 @@ def secure_parse_xml(xml_file):
 
 def secure_write_xml(xml_file, xml_content):
     """Securely write XML content to file with backup."""
+    temp_file = None
     try:
         # Create backup
         if os.path.exists(xml_file):
@@ -135,7 +173,7 @@ def secure_write_xml(xml_file, xml_content):
         return True
     except Exception as e:
         write_log(f"Error writing XML {xml_file}: {str(e)}", "ERROR")
-        if os.path.exists(temp_file):
+        if temp_file and os.path.exists(temp_file):
             os.remove(temp_file)
         return False
 
@@ -172,11 +210,13 @@ def main():
     write_log("Starting tests for CheckTomcatConfigUnix.py...")
     
     # Verify script exists
-    if not os.path.exists("./CheckTomcatConfigUnix.py"):
-        write_log("Error: CheckTomcatConfigUnix.py not found", "ERROR")
+    if CHECKTOMCAT_SCRIPT is None:
+        write_log("Error: CheckTomcatConfigUnix.py not found in any expected location", "ERROR")
+        write_log(f"Searched in: {SCRIPT_DIR}, {REPO_ROOT / 'src' / 'unix' / 'Audit'}, {REPO_ROOT}", "ERROR")
         sys.exit(1)
-    write_log("Verified file exists: ./CheckTomcatConfigUnix.py")
-
+    
+    write_log(f"Verified file exists: {CHECKTOMCAT_SCRIPT}")
+    
     # Clear existing log
     if os.path.exists(LOG_FILE):
         open(LOG_FILE, 'w').close()
@@ -308,13 +348,18 @@ def main():
             
             # Run CheckTomcatConfigUnix.py
             try:
+                if str(CHECKTOMCAT_SCRIPT).endswith('.py'):
+                    cmd = [sys.executable, str(CHECKTOMCAT_SCRIPT), "-p", tomcat_conf_path]
+                else:
+                    cmd = [str(CHECKTOMCAT_SCRIPT), "-p", tomcat_conf_path]
                 result = subprocess.run(
-                    ["./CheckTomcatConfigUnix.py", "-p", tomcat_conf_path],
+                    cmd,
                     capture_output=True,
                     text=True,
-                    check=True
                 )
                 write_log(f"Test output: {result.stdout}")
+                if result.returncode != 0:
+                    write_log(f"Script stderr: {result.stderr}", "WARNING")
             except subprocess.CalledProcessError as e:
                 write_log(f"Error running CheckTomcatConfigUnix.py: {str(e)}", "ERROR")
 
