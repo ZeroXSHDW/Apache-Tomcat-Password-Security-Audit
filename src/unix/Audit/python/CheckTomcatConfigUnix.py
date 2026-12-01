@@ -17,15 +17,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Tuple, List, Dict, Any
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler(sys.stdout)
-    ]
-)
+# Configure logging (avoid duplicate handlers if module is re-imported)
 logger = logging.getLogger(__name__)
+if not logger.handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(levelname)s - %(message)s',
+        handlers=[
+            logging.StreamHandler(sys.stdout)
+        ]
+    )
 
 # Constants
 LOG_FILE = "/tmp/TomcatManager.csv"
@@ -302,10 +303,13 @@ def check_config_compliance(
     if config.credential_handler == "None" or config.credential_handler == "Unknown":
         if tomcat_version == "7.0":
             return "Non-compliant"  # 7.0 requires MessageDigestCredentialHandler
-        else:
-            # For newer versions, check if password is already secure
+        elif tomcat_version in ("8.0", "8.5"):
+            # For 8.x, check if password is already secure
             if user.is_secure:
                 return "Compliant"
+            return "Non-compliant"
+        else:
+            # 9.0+, 10.0, 10.1 require SecretKeyCredentialHandler
             return "Non-compliant"
     
     if config.credential_handler != requirements["credential_handler"]:
