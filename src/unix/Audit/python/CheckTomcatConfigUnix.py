@@ -34,48 +34,49 @@ RECOMMENDED_ITERATIONS = 10000
 RECOMMENDED_SALT_LENGTH = 16
 
 # Tomcat version-specific compliance requirements
+# secure_algorithm: Whether the default algorithm for this version meets security requirements
 VERSION_COMPLIANCE = {
     "7.0": {
         "credential_handler": "org.apache.catalina.realm.MessageDigestCredentialHandler",
         "algorithm": "SHA-256",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": True,  # SHA-256 is secure for 7.0
+        "secure_algorithm": True,  # SHA-256 is secure for 7.0 with proper iterations and salt
     },
     "8.0": {
         "credential_handler": "org.apache.catalina.realm.MessageDigestCredentialHandler",
         "algorithm": "SHA-512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": False,
+        "secure_algorithm": True,  # SHA-512 is secure for 8.0 with proper iterations and salt
     },
     "8.5": {
         "credential_handler": "org.apache.catalina.realm.MessageDigestCredentialHandler",
         "algorithm": "SHA-512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": False,
+        "secure_algorithm": True,  # SHA-512 is secure for 8.5 with proper iterations and salt
     },
     "9.0": {
         "credential_handler": "org.apache.catalina.realm.SecretKeyCredentialHandler",
         "algorithm": "PBKDF2WithHmacSHA512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": False,
+        "secure_algorithm": True,  # PBKDF2WithHmacSHA512 is secure for 9.0+
     },
     "10.0": {
         "credential_handler": "org.apache.catalina.realm.SecretKeyCredentialHandler",
         "algorithm": "PBKDF2WithHmacSHA512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": False,
+        "secure_algorithm": True,  # PBKDF2WithHmacSHA512 is secure for 10.0+
     },
     "10.1": {
         "credential_handler": "org.apache.catalina.realm.SecretKeyCredentialHandler",
         "algorithm": "PBKDF2WithHmacSHA512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": False,
+        "secure_algorithm": True,  # PBKDF2WithHmacSHA512 is secure for 10.1+
     },
 }
 
@@ -441,11 +442,13 @@ def find_tomcat_config(custom_path: Optional[str] = None) -> Optional[str]:
         "/var/lib/tomcat/conf",
         "/var/lib/tomcat7/conf",
         "/var/lib/tomcat8/conf",
+        "/var/lib/tomcat8.5/conf",
         "/var/lib/tomcat9/conf",
         "/var/lib/tomcat10/conf",
         "/etc/tomcat/conf",
         "/etc/tomcat7/conf",
         "/etc/tomcat8/conf",
+        "/etc/tomcat8.5/conf",
         "/etc/tomcat9/conf",
         "/etc/tomcat10/conf",
     ]
@@ -504,7 +507,9 @@ def audit_tomcat_config(tomcat_conf_path: str) -> bool:
     logger.info(f"  Salt Length: {config.salt_length}")
     
     # Check server.xml compliance
-    server_compliant = check_config_compliance(tomcat_version, config, UserInfo("", "", ""))
+    server_compliant = check_config_compliance(tomcat_version, config, UserInfo(
+        username="", password="", roles=""
+    ))
     logger.info(f"  Status: {server_compliant}")
     
     # Parse tomcat-users.xml

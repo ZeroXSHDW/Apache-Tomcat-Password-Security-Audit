@@ -256,9 +256,19 @@ if ($credentialHandler) {
     Write-Host "  Salt Length: 0"
 }
 # Compliance status for server.xml
-if ($tomcatVersion -eq "7.0" -and -not $credentialHandler) {
-    Write-Host "  Status: Non-compliant"
-} elseif ($credentialHandler -and $credentialHandler.algorithm -eq "SHA-256" -and [int]$credentialHandler.iterations -ge 10000 -and [int]$credentialHandler.saltLength -ge 16) {
+if ($tomcatVersion -eq "7.0") {
+    # Tomcat 7.0 requires MessageDigestCredentialHandler with SHA-256, iterations >= 10000, saltLength >= 16
+    if ($credentialHandler -and $credentialHandler.className -eq "org.apache.catalina.realm.MessageDigestCredentialHandler" -and $credentialHandler.algorithm -eq "SHA-256" -and [int]$credentialHandler.iterations -ge 10000 -and [int]$credentialHandler.saltLength -ge 16) {
+        Write-Host "  Status: Compliant"
+    } else {
+        Write-Host "  Status: Non-compliant"
+        if (-not $credentialHandler) {
+            Write-Host "    - Tomcat 7.0 requires a CredentialHandler configuration"
+        } else {
+            Write-Host "    - Tomcat 7.0 requires MessageDigestCredentialHandler with SHA-256, iterations >= 10000, saltLength >= 16"
+        }
+    }
+} elseif ($credentialHandler -and $credentialHandler.className -eq "org.apache.catalina.realm.MessageDigestCredentialHandler" -and $credentialHandler.algorithm -eq "SHA-256" -and [int]$credentialHandler.iterations -ge 10000 -and [int]$credentialHandler.saltLength -ge 16) {
     Write-Host "  Status: Compliant"
 } elseif ($credentialHandler -and $credentialHandler.algorithm -eq "PBKDF2WithHmacSHA512" -and [int]$credentialHandler.iterations -ge 10000 -and [int]$credentialHandler.saltLength -ge 16) {
     Write-Host "  Status: Compliant"
@@ -291,25 +301,28 @@ foreach ($user in $users) {
         continue
     }
     $passwordType = ""
-if ($password -match "^[a-f0-9]{32}:[a-f0-9]+$") {
-    $hashPart = $Matches[0].Substring(0, 32)
-    $hashLength = $hashPart.Length
-    if ($hashLength -eq 32) {
-        $passwordType = "Salted_MD5"
+    # Check for salted password format: hash:salt
+    if ($password -match "^([0-9a-fA-F]+):([0-9a-fA-F]+)$") {
+        $hashPart = $Matches[1]
+        $hashLength = $hashPart.Length
+        if ($hashLength -eq 32) {
+            $passwordType = "Salted_MD5"
+        } elseif ($hashLength -ge 32) {
+            $passwordType = "Salted_PBKDF2"
+        } else {
+            $passwordType = "Plaintext"
+        }
+    } elseif ($password -match "^[0-9a-fA-F]{32}$") {
+        $passwordType = "Hashed_MD5"
+    } elseif ($password -match "^[0-9a-fA-F]{40}$") {
+        $passwordType = "Hashed_SHA1"
+    } elseif ($password -match "^[0-9a-fA-F]{64}$") {
+        $passwordType = "Hashed_SHA256"
+    } elseif ($password -match "^[0-9a-fA-F]{128}$") {
+        $passwordType = "Hashed_SHA512"
     } else {
-        $passwordType = "Salted_PBKDF2"
+        $passwordType = "Plaintext"
     }
-} elseif ($password -match "^[a-f0-9]{32}$") {
-    $passwordType = "Hashed_MD5"
-} elseif ($password -match "^[a-f0-9]{40}$") {
-    $passwordType = "Hashed_SHA1"
-} elseif ($password -match "^[a-f0-9]{64}$") {
-    $passwordType = "Hashed_SHA256"
-} elseif ($password -match "^[a-f0-9]{128}$") {
-    $passwordType = "Hashed_SHA512"
-} else {
-    $passwordType = "Plaintext"
-}
     $complianceStatus = ""
     if ($passwordType -eq "Plaintext") {
         $complianceStatus = "Non-compliant"

@@ -624,11 +624,8 @@ check_tomcat_service_user() {
     else
         # Fallback: infer from owner of Tomcat home or startup script
         local tomcat_home="${CATALINA_HOME:-${CATALINA_BASE:-}}"
-        if [ -z "$tomcat_home" ]; then
-            # Try to infer from conf_path if available
-            if [ -n "$conf_path" ]; then
-                tomcat_home=$(dirname "$conf_path")
-            fi
+        if [ -z "$tomcat_home" ] && [ -n "$conf_path" ]; then
+            tomcat_home=$(dirname "$conf_path")
         fi
         local script_path=""
         if [ -n "$tomcat_home" ]; then

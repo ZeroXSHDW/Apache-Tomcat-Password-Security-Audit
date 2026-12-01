@@ -64,6 +64,48 @@ class TestDetectTomcatVersion:
             result = detect_tomcat_version(tomcat_dir)
             assert result == "8.5", f"Expected 8.5, got {result}"
 
+    def test_version_from_directory_name_tomcat80(self):
+        """Test version detection from directory name (tomcat8 without hyphen)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "apache-tomcat8")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "8.0", f"Expected 8.0, got {result}"
+
+    def test_version_from_release_notes_70(self):
+        """Test version detection from RELEASE-NOTES file (7.0)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            version_file = os.path.join(tmp, "RELEASE-NOTES")
+            with open(version_file, 'w') as f:
+                f.write("Apache Tomcat Version 7.0.91\n")
+            result = detect_tomcat_version(tmp)
+            assert result == "7.0", f"Expected 7.0, got {result}"
+
+    def test_version_from_release_notes_80(self):
+        """Test version detection from RELEASE-NOTES file (8.0)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            version_file = os.path.join(tmp, "RELEASE-NOTES")
+            with open(version_file, 'w') as f:
+                f.write("Apache Tomcat Version 8.0.51\n")
+            result = detect_tomcat_version(tmp)
+            assert result == "8.0", f"Expected 8.0, got {result}"
+
+    def test_version_from_directory_name_tomcat101(self):
+        """Test version detection from directory name (tomcat10.1)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "apache-tomcat10.1")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "10.1", f"Expected 10.1, got {result}"
+
+    def test_version_from_directory_name_tomcat10(self):
+        """Test version detection from directory name (tomcat10 without .1)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "apache-tomcat10")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "10.0", f"Expected 10.0, got {result}"
+
 
 class TestParseServerXml:
     """Test server.xml parsing."""
@@ -297,6 +339,73 @@ class TestCheckConfigCompliance:
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.0", config, user)
         assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_80_non_compliant_no_handler(self):
+        """Test 8.0 non-compliant without credential handler."""
+        config = ServerConfig()
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_80_non_compliant_sha256(self):
+        """Test 8.0 non-compliant with SHA-256 (should use SHA-512)."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_85_compliant_sha512(self):
+        """Test 8.5 compliance with SHA-512."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.5", config, user)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_80_compliant_sha512_with_iterations(self):
+        """Test 8.0 compliance with SHA-512 and iterations."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.0", config, user)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_80_non_compliant_low_iterations(self):
+        """Test 8.0 non-compliant with low iterations."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-512",
+            iterations=100,  # Too low
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_80_non_compliant_low_salt_length(self):
+        """Test 8.0 non-compliant with low salt length."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-512",
+            iterations=10000,
+            salt_length=4  # Too low
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
 
     def test_90_compliant_pbkdf2(self):
         """Test 9.0 compliance with PBKDF2."""
