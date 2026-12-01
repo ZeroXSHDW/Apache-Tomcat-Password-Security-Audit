@@ -146,6 +146,74 @@ class TestParseServerXml:
             assert config.iterations == 10000
             assert config.salt_length == 16
 
+    def test_parse_with_secret_key_credential_handler(self):
+        """Test parsing server.xml with SecretKeyCredentialHandler."""
+        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
+                       '<Server>'
+                       '    <Service>'
+                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                       '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
+                       '                                 algorithm="PBKDF2WithHmacSHA512" iterations="10000" saltLength="16" keyLength="256"/>'
+                       '        </Realm>'
+                       '    </Service>'
+                       '</Server>')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server_xml = os.path.join(tmp, "server.xml")
+            with open(server_xml, 'w') as f:
+                f.write(xml_content)
+
+            config = parse_server_xml(server_xml)
+            assert config.credential_handler == "org.apache.catalina.realm.SecretKeyCredentialHandler"
+            assert config.algorithm == "PBKDF2WithHmacSHA512"
+            assert config.iterations == 10000
+            assert config.salt_length == 16
+            assert config.key_length == 256
+
+    def test_parse_with_secret_key_credential_handler_no_key_length(self):
+        """Test parsing SecretKeyCredentialHandler without keyLength attribute."""
+        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
+                       '<Server>'
+                       '    <Service>'
+                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                       '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
+                       '                                 algorithm="PBKDF2WithHmacSHA512"/>'
+                       '        </Realm>'
+                       '    </Service>'
+                       '</Server>')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server_xml = os.path.join(tmp, "server.xml")
+            with open(server_xml, 'w') as f:
+                f.write(xml_content)
+
+            config = parse_server_xml(server_xml)
+            assert config.credential_handler == "org.apache.catalina.realm.SecretKeyCredentialHandler"
+            assert config.algorithm == "PBKDF2WithHmacSHA512"
+            assert config.iterations == 0
+            assert config.salt_length == 0
+            assert config.key_length is None
+
+    def test_parse_memory_realm(self):
+        """Test parsing server.xml with MemoryRealm instead of UserDatabaseRealm."""
+        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
+                       '<Server>'
+                       '    <Service>'
+                       '        <Realm className="org.apache.catalina.realm.MemoryRealm">'
+                       '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="SHA-256"/>'
+                       '        </Realm>'
+                       '    </Service>'
+                       '</Server>')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server_xml = os.path.join(tmp, "server.xml")
+            with open(server_xml, 'w') as f:
+                f.write(xml_content)
+
+            config = parse_server_xml(server_xml)
+            assert config.credential_handler == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            assert config.algorithm == "SHA-256"
+
 
 class TestParseUsersXml:
     """Test tomcat-users.xml parsing."""
@@ -164,7 +232,7 @@ class TestParseUsersXml:
             assert users[0].username == "testuser"
             assert users[0].password == "s3cret"
             assert users[0].password_type == "Plaintext"
-            assert users[0].is_secure == 0
+            assert users[0].is_secure is False
 
     def test_parse_salted_md5(self):
         """Test parsing tomcat-users.xml with Salted_MD5 password."""
@@ -178,7 +246,7 @@ class TestParseUsersXml:
             users = parse_users_xml(users_xml)
             assert len(users) == 1
             assert users[0].password_type == "Salted_MD5"
-            assert users[0].is_secure == 0
+            assert users[0].is_secure is False
 
     def test_parse_hashed_sha256(self):
         """Test parsing tomcat-users.xml with Hashed_SHA256 password."""
@@ -192,7 +260,7 @@ class TestParseUsersXml:
             users = parse_users_xml(users_xml)
             assert len(users) == 1
             assert users[0].password_type == "Hashed_SHA256"
-            assert users[0].is_secure == 1
+            assert users[0].is_secure is True
 
 
 class TestCheckConfigCompliance:
@@ -331,25 +399,25 @@ class TestDetectPasswordType:
         """Test plaintext password detection."""
         type_, secure = detect_password_type("s3cret")
         assert type_ == "Plaintext"
-        assert secure == False
+        assert secure is False
 
     def test_hashed_md5(self):
         """Test Hashed_MD5 detection."""
         type_, secure = detect_password_type("5ebe2294ecd0e0f08eab7690d2a6ee69")
         assert type_ == "Hashed_MD5"
-        assert secure == False
+        assert secure is False
 
     def test_salted_pbkdf2(self):
         """Test Salted_PBKDF2 detection."""
         type_, secure = detect_password_type("4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef")
         assert type_ == "Salted_PBKDF2"
-        assert secure == True
+        assert secure is True
 
     def test_empty_password(self):
         """Test empty password detection."""
         type_, secure = detect_password_type("")
         assert type_ == "Plaintext"
-        assert secure == False
+        assert secure is False
 
 
 class TestFindTomcatConfig:

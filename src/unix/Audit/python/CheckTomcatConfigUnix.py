@@ -99,7 +99,7 @@ class UserInfo:
     password: str
     roles: str
     password_type: str = "Unknown"
-    is_secure: int = 0
+    is_secure: bool = False
     compliance_status: str = "Non-compliant"
 
 
