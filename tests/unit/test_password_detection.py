@@ -72,11 +72,10 @@ class TestPasswordDetection:
         assert secure is True
 
     def test_salted_pbkdf2_shorthash(self):
-        """Salted PBKDF2 with hash shorter than 32 should be Unknown."""
+        """Salted PBKDF2 with hash shorter than 32 should be Plaintext."""
         type_, secure = detect_password_type("ab:1234567890abcdef")
-        # Short hash without colon pattern wouldn't match, falls to plaintext
-        # or unknown depending on chars
-        assert type_ in ("Unknown", "Plaintext")
+        # Short hash without sufficient length falls to Plaintext
+        assert type_ == "Plaintext"
 
     def test_unknown_password(self):
         """Random string → Plaintext."""
@@ -94,7 +93,7 @@ class TestPasswordDetection:
         type_, secure = detect_password_type("a1b2c3d4e5f678901234a5b6c7d8e9f0:c3d4e5f6")
         assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
         assert secure is False
-        # 16-char hash with colon → falls to Unknown (too short)
+        # 16-char hash with colon → falls to Plaintext (too short)
         type_, secure = detect_password_type("a1b2c3d4e5f6:c3d4e5f6")
         assert type_ == "Plaintext", f"Expected Plaintext, got {type_}"
         # 32-char hash with longer salt → still Salted_MD5 (hash length decides)
@@ -142,8 +141,63 @@ class TestPasswordDetection:
 
     def test_40_char_hash_with_salt(self):
         """40-char hash (like SHA1) + salt should be detected as Salted_PBKDF2."""
-        # Note: This is technically incorrect classification - 40 chars is SHA1 length
-        # but since hash_length >= 32, it falls into Salted_PBKDF2 category
+        # Note: Since hash_length >= 32, it falls into Salted_PBKDF2 category
         type_, secure = detect_password_type("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6:1234567890abcdef")
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is True
+
+    # New edge case tests
+    def test_single_hex_char(self):
+        """Single hex character → Plaintext."""
+        type_, secure = detect_password_type("0")
+        assert type_ == "Plaintext"
+
+    def test_single_letter(self):
+        """Single letter → Plaintext."""
+        type_, secure = detect_password_type("a")
+        assert type_ == "Plaintext"
+
+    def test_31_hex_chars_no_colon(self):
+        """31 hex characters (just below MD5) → Plaintext."""
+        type_, secure = detect_password_type("1" * 31)
+        assert type_ == "Plaintext"
+
+    def test_33_hex_chars_no_colon(self):
+        """33 hex characters (not a standard hash length) → Plaintext."""
+        type_, secure = detect_password_type("1" * 33)
+        assert type_ == "Plaintext"
+
+    def test_41_hex_chars_no_colon(self):
+        """41 hex characters (just above SHA1) → Plaintext."""
+        type_, secure = detect_password_type("1" * 41)
+        assert type_ == "Plaintext"
+
+    def test_65_hex_chars_no_colon(self):
+        """65 hex characters (not a standard hash length) → Plaintext."""
+        type_, secure = detect_password_type("1" * 65)
+        assert type_ == "Plaintext"
+
+    def test_129_hex_chars_no_colon(self):
+        """129 hex characters (not a standard hash length) → Plaintext."""
+        type_, secure = detect_password_type("1" * 129)
+        assert type_ == "Plaintext"
+
+    def test_mixed_case_hex_no_colon(self):
+        """Mixed case hex without colon → Hashed_SHA256."""
+        type_, secure = detect_password_type("94F9b6c88f1b2b3b3363b7f4174480C1b3913b8200Cb0a50f2974F2bc90bc774")
+        assert type_ == "Hashed_SHA256"
+
+    def test_hex_with_colon_non_hex_hash(self):
+        """Colon-separated with non-hex hash part → Plaintext."""
+        type_, secure = detect_password_type("ghij:1234")
+        assert type_ == "Plaintext"
+
+    def test_double_colon(self):
+        """Password with double colon → Plaintext."""
+        type_, secure = detect_password_type("abc::def")
+        assert type_ == "Plaintext"
+
+    def test_colon_at_start(self):
+        """Password starting with colon → Plaintext."""
+        type_, secure = detect_password_type(":abcdef")
+        assert type_ == "Plaintext"
