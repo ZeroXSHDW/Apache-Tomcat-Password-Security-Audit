@@ -372,10 +372,30 @@ audit_server_xml() {
     # Extract CredentialHandler attributes - flatten multi-line XML for parsing
     local ch_line=$(cat "$server_xml_path" | sed ':a;N;$!ba;s/\n/ /g' | grep -oP '<CredentialHandler[^>]*/>')
     if [ -n "$ch_line" ]; then
-        credential_handler=$(echo "$ch_line" | grep -oP 'className="[^"]*"' | sed 's/className="\([^"]*\)"/\1/' || echo "Unknown")
-        algorithm=$(echo "$ch_line" | grep -oP 'algorithm="[^"]*"' | sed 's/algorithm="\([^"]*\)"/\1/' || echo "None")
-        iterations=$(echo "$ch_line" | grep -oP 'iterations="[0-9]*"' | sed 's/iterations="\([0-9]*\)"/\1/' || echo "0")
-        salt_length=$(echo "$ch_line" | grep -oP 'saltLength="[0-9]*"' | sed 's/saltLength="\([0-9]*\)"/\1/' || echo "0")
+        # Safely extract credential_handler: check if className exists before extracting
+        if echo "$ch_line" | grep -q 'className="[^"]*"' 2>/dev/null; then
+            credential_handler=$(echo "$ch_line" | grep -oP 'className="[^"]*"' | sed 's/className="\([^"]*\)"/\1/')
+        else
+            credential_handler="Unknown"
+        fi
+        # Safely extract algorithm
+        if echo "$ch_line" | grep -q 'algorithm="[^"]*"' 2>/dev/null; then
+            algorithm=$(echo "$ch_line" | grep -oP 'algorithm="[^"]*"' | sed 's/algorithm="\([^"]*\)"/\1/')
+        else
+            algorithm="None"
+        fi
+        # Safely extract iterations
+        if echo "$ch_line" | grep -q 'iterations="[0-9]*"' 2>/dev/null; then
+            iterations=$(echo "$ch_line" | grep -oP 'iterations="[0-9]*"' | sed 's/iterations="\([0-9]*\)"/\1/')
+        else
+            iterations="0"
+        fi
+        # Safely extract salt_length
+        if echo "$ch_line" | grep -q 'saltLength="[0-9]*"' 2>/dev/null; then
+            salt_length=$(echo "$ch_line" | grep -oP 'saltLength="[0-9]*"' | sed 's/saltLength="\([0-9]*\)"/\1/')
+        else
+            salt_length="0"
+        fi
     else
         credential_handler="None"
         algorithm="None"
@@ -821,24 +841,40 @@ audit_tomcat_config() {
                             issues+=("Weak SHA1 hashing detected. Use SHA-256 or PBKDF2.")
                         elif [ "$password_type" = "Hashed_SHA256" ]; then
                             if [ "$tomcat_version" = "7.0" ]; then
+                                # Tomcat 7.0 supports SHA-256 via MessageDigestCredentialHandler
                                 compliance_status="Compliant"
-                            elif [ "$credential_handler" = "None" ] || [ "$algorithm" != "SHA-256" ] || \
-                                 [ "$iterations" -lt 10000 ] || [ "$salt_length" -lt 16 ]; then
+                            elif [ "$tomcat_version" = "8.0" ] || [ "$tomcat_version" = "8.5" ]; then
+                                # Tomcat 8.0/8.5: SHA-256 is supported but SHA-512 is the CIS/NIST-recommended algorithm
                                 compliance_status="Non-compliant"
-                                issues+=("SHA256 requires salt and iterations.")
+                                issues+=("Tomcat $tomcat_version recommends SHA-512 for credential hashing. " \
+                                         "Use algorithm='SHA-512' or upgrade to PBKDF2WithHmacSHA512.")
                             else
-                                compliance_status="Compliant"
+                                # Tomcat 9.0, 10.0, 10.1: PBKDF2WithHmacSHA512 is required
+                                compliance_status="Non-compliant"
+                                issues+=("Tomcat $tomcat_version requires SecretKeyCredentialHandler with PBKDF2WithHmacSHA512. " \
+                                         "SHA-256 is not compliant for this version.")
                             fi
                         elif [ "$password_type" = "Hashed_SHA512" ]; then
                             if [ "$tomcat_version" = "7.0" ]; then
                                 compliance_status="Non-compliant"
-                                issues+=("SHA512 not supported in Tomcat 7.0. Use SHA-256.")
-                            elif [ "$credential_handler" = "None" ] || [ "$algorithm" != "SHA-512" ] || \
-                                 [ "$iterations" -lt 10000 ] || [ "$salt_length" -lt 16 ]; then
-                                compliance_status="Non-compliant"
-                                issues+=("SHA512 requires salt and iterations.")
+                                issues+=("SHA-512 not supported in Tomcat 7.0. Use SHA-256.")
+                            elif [ "$tomcat_version" = "8.0" ] || [ "$tomcat_version" = "8.5" ]; then
+                                # Tomcat 8.0/8.5: SHA-512 via MessageDigestCredentialHandler is compliant
+                                if [ "$credential_handler" = "None" ] || \
+                                   [ "$algorithm" != "SHA-512" ] || \
+                                   [ "$iterations" -lt 10000 ] || \
+                                   [ "$salt_length" -lt 16 ]; then
+                                    compliance_status="Non-compliant"
+                                    issues+=("SHA-512 requires correct handler, algorithm, iterations and salt.")
+                                else
+                                    compliance_status="Compliant"
+                                fi
                             else
-                                compliance_status="Compliant"
+                                # Tomcat 9.0, 10.0, 10.1: PBKDF2WithHmacSHA512 with SecretKeyCredentialHandler is required
+                                # SHA-512 via MessageDigestCredentialHandler is not compliant for these versions
+                                compliance_status="Non-compliant"
+                                issues+=("Tomcat $tomcat_version requires SecretKeyCredentialHandler with PBKDF2WithHmacSHA512. " \
+                                         "SHA-512 via MessageDigestCredentialHandler is not compliant for this version.")
                             fi
                         elif [ "$password_type" = "Salted_PBKDF2" ]; then
                             if [ "$tomcat_version" = "7.0" ]; then
@@ -849,18 +885,18 @@ audit_tomcat_config() {
                                    [[ ! "$algorithm" =~ ^(SHA-256|SHA-512)$ ]] || \
                                    [ "$iterations" -lt 10000 ] || [ "$salt_length" -lt 16 ]; then
                                     compliance_status="Non-compliant"
-                                    issues+=("PBKDF2 requires compatible handler.")
+                                    issues+=("PBKDF2 requires compatible handler and sufficient parameters.")
                                 else
                                     compliance_status="Compliant"
                                 fi
-                            else
+                            else  # Tomcat 9.0, 10.0, 10.1
                                 if [ "$credential_handler" = "org.apache.catalina.realm.SecretKeyCredentialHandler" ] && \
                                    [ "$algorithm" = "PBKDF2WithHmacSHA512" ] && \
                                    [ "$iterations" -ge 10000 ] && [ "$salt_length" -ge 16 ]; then
                                     compliance_status="Compliant"
                                 else
                                     compliance_status="Non-compliant"
-                                    issues+=("PBKDF2 requires SecretKeyCredentialHandler.")
+                                    issues+=("PBKDF2 requires SecretKeyCredentialHandler with PBKDF2WithHmacSHA512.")
                                 fi
                             fi
                         else
