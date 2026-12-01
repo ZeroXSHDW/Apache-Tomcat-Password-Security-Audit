@@ -1,0 +1,372 @@
+"""Unit tests for CheckTomcatConfigUnix.py main audit functions."""
+
+from __future__ import annotations
+
+import sys
+import os
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'unix', 'Audit', 'python'))
+
+from CheckTomcatConfigUnix import (
+    detect_tomcat_version,
+    parse_server_xml,
+    parse_users_xml,
+    check_config_compliance,
+    check_user_compliance,
+    ServerConfig,
+    UserInfo,
+    detect_password_type,
+    find_tomcat_config,
+)
+
+
+class TestDetectTomcatVersion:
+    """Test Tomcat version detection."""
+
+    def test_version_from_release_notes_90(self):
+        """Test version detection from RELEASE-NOTES file (9.0)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            version_file = os.path.join(tmp, "RELEASE-NOTES")
+            with open(version_file, 'w') as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+            result = detect_tomcat_version(tmp)
+            assert result == "9.0", f"Expected 9.0, got {result}"
+
+    def test_version_from_release_notes_101(self):
+        """Test version detection from RELEASE-NOTES file (10.1)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            version_file = os.path.join(tmp, "RELEASE-NOTES")
+            with open(version_file, 'w') as f:
+                f.write("Apache Tomcat Version 10.1.0\n")
+            result = detect_tomcat_version(tmp)
+            assert result == "10.1", f"Expected 10.1, got {result}"
+
+    def test_version_from_directory_name_tomcat9(self):
+        """Test version detection from directory name (tomcat9 without hyphen).
+        
+        Note: The existing detection logic checks for "tomcat9" as a substring.
+        Directory names like "apache-tomcat9" will match, but "apache-tomcat-9.0"
+        will not (due to the hyphen).
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            # Use directory name without hyphen after tomcat (matches existing pattern)
+            tomcat_dir = os.path.join(tmp, "apache-tomcat9")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "9.0", f"Expected 9.0, got {result}"
+
+    def test_version_from_directory_name_tomcat85(self):
+        """Test version detection from directory name (tomcat8.5)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "apache-tomcat8.5")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "8.5", f"Expected 8.5, got {result}"
+
+
+class TestParseServerXml:
+    """Test server.xml parsing."""
+
+    def test_parse_no_handler(self):
+        """Test parsing server.xml without CredentialHandler."""
+        xml_content = '<Server><Service/></Server>'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server_xml = os.path.join(tmp, "server.xml")
+            with open(server_xml, 'w') as f:
+                f.write(xml_content)
+
+            config = parse_server_xml(server_xml)
+            assert config.credential_handler == "None"
+            assert config.algorithm == "None"
+            assert config.iterations == 0
+
+    def test_parse_with_md5_handler(self):
+        """Test parsing server.xml with MD5 CredentialHandler."""
+        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
+                       '<Server>'
+                       '    <Service>'
+                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm"/>'
+                       '    </Service>'
+                       '</Server>')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server_xml = os.path.join(tmp, "server.xml")
+            with open(server_xml, 'w') as f:
+                f.write(xml_content)
+
+            config = parse_server_xml(server_xml)
+            # No CredentialHandler in Realm, so should be None
+            assert config.credential_handler == "None"
+            assert config.algorithm == "None"
+
+    def test_parse_with_md5_handler_explicit(self):
+        """Test parsing server.xml with explicit MD5 CredentialHandler."""
+        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
+                       '<Server>'
+                       '    <Service>'
+                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm"/>'
+                       '    </Service>'
+                       '</Server>')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server_xml = os.path.join(tmp, "server.xml")
+            # Add CredentialHandler explicitly
+            full_xml = xml_content + '<CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="MD5"/>'
+            with open(server_xml := os.path.join(tmp, "server.xml"), 'w') as f:
+                f.write(full_xml)
+
+            config = parse_server_xml(server_xml)
+            assert config.credential_handler == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            assert config.algorithm == "MD5"
+            assert config.iterations == 0
+            assert config.salt_length == 0
+
+    def test_parse_with_sha256_and_iterations(self):
+        """Test parsing server.xml with SHA-256 and iterations."""
+        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
+                       '<Server>'
+                       '    <Service>'
+                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm"/>'
+                       '    </Service>'
+                       '</Server>')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server_xml = os.path.join(tmp, "server.xml")
+            full_xml = xml_content + ('<CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" '
+                                      'algorithm="SHA-256" iterations="10000" saltLength="16"/>')
+            with open(server_xml := os.path.join(tmp, "server.xml"), 'w') as f:
+                f.write(full_xml)
+
+            config = parse_server_xml(server_xml)
+            assert config.credential_handler == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            assert config.algorithm == "SHA-256"
+            assert config.iterations == 10000
+            assert config.salt_length == 16
+
+
+class TestParseUsersXml:
+    """Test tomcat-users.xml parsing."""
+
+    def test_parse_plaintext(self):
+        """Test parsing tomcat-users.xml with plaintext password."""
+        xml_content = '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            users_xml = os.path.join(tmp, "tomcat-users.xml")
+            with open(users_xml, 'w') as f:
+                f.write(xml_content)
+
+            users = parse_users_xml(users_xml)
+            assert len(users) == 1
+            assert users[0].username == "testuser"
+            assert users[0].password == "s3cret"
+            assert users[0].password_type == "Plaintext"
+            assert users[0].is_secure == 0
+
+    def test_parse_salted_md5(self):
+        """Test parsing tomcat-users.xml with Salted_MD5 password."""
+        xml_content = '<tomcat-users><user username="testuser" password="8208b5051cdd2b35cfba7f0b70b57e7f:1234567890abcdef" roles="manager"/></tomcat-users>'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            users_xml = os.path.join(tmp, "tomcat-users.xml")
+            with open(users_xml, 'w') as f:
+                f.write(xml_content)
+
+            users = parse_users_xml(users_xml)
+            assert len(users) == 1
+            assert users[0].password_type == "Salted_MD5"
+            assert users[0].is_secure == 0
+
+    def test_parse_hashed_sha256(self):
+        """Test parsing tomcat-users.xml with Hashed_SHA256 password."""
+        xml_content = '<tomcat-users><user username="testuser" password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774" roles="manager"/></tomcat-users>'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            users_xml = os.path.join(tmp, "tomcat-users.xml")
+            with open(users_xml, 'w') as f:
+                f.write(xml_content)
+
+            users = parse_users_xml(users_xml)
+            assert len(users) == 1
+            assert users[0].password_type == "Hashed_SHA256"
+            assert users[0].is_secure == 1
+
+
+class TestCheckConfigCompliance:
+    """Test configuration compliance checking."""
+
+    def test_70_compliant_sha256(self):
+        """Test 7.0 compliance with SHA-256."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("7.0", config, user)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_70_non_compliant_no_handler(self):
+        """Test 7.0 non-compliant without credential handler."""
+        config = ServerConfig()
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("7.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_80_compliant_sha512(self):
+        """Test 8.0 compliance with SHA-512."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("8.0", config, user)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_90_compliant_pbkdf2(self):
+        """Test 9.0 compliance with PBKDF2."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
+            algorithm="PBKDF2WithHmacSHA512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("9.0", config, user)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_90_non_compliant_wrong_handler(self):
+        """Test 9.0 non-compliant with wrong handler."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="x", roles="r")
+        result = check_config_compliance("9.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+
+class TestCheckUserCompliance:
+    """Test user compliance checking."""
+
+    def test_70_sha256_user_compliant(self):
+        """Test 7.0 user with SHA-256 password is compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774", roles="r")
+        # Set password_type via detect_password_type (as parse_users_xml does)
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("7.0", user, config)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_70_md5_user_non_compliant(self):
+        """Test 7.0 user with MD5 password is non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="5ebe2294ecd0e0f08eab7690d2a6ee69", roles="r")
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("7.0", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_80_sha256_user_non_compliant(self):
+        """Test 8.0 user with SHA-256 password is non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774", roles="r")
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("8.0", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_90_pbkdf2_user_compliant(self):
+        """Test 9.0 user with PBKDF2 password is compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
+            algorithm="PBKDF2WithHmacSHA512",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="r")
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("9.0", user, config)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
+
+    def test_90_sha256_user_non_compliant(self):
+        """Test 9.0 user with SHA-256 password is non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        user = UserInfo(username="test", password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774", roles="r")
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("9.0", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+
+class TestDetectPasswordType:
+    """Test password type detection."""
+
+    def test_plaintext(self):
+        """Test plaintext password detection."""
+        type_, secure = detect_password_type("s3cret")
+        assert type_ == "Plaintext"
+        assert secure == False
+
+    def test_hashed_md5(self):
+        """Test Hashed_MD5 detection."""
+        type_, secure = detect_password_type("5ebe2294ecd0e0f08eab7690d2a6ee69")
+        assert type_ == "Hashed_MD5"
+        assert secure == False
+
+    def test_salted_pbkdf2(self):
+        """Test Salted_PBKDF2 detection."""
+        type_, secure = detect_password_type("4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef")
+        assert type_ == "Salted_PBKDF2"
+        assert secure == True
+
+    def test_empty_password(self):
+        """Test empty password detection."""
+        type_, secure = detect_password_type("")
+        assert type_ == "Plaintext"
+        assert secure == False
+
+
+class TestFindTomcatConfig:
+    """Test Tomcat config directory finding."""
+
+    def test_find_with_custom_path(self):
+        """Test finding config with custom path (conf directory directly)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+            with open(os.path.join(conf, "server.xml"), 'w') as f:
+                f.write('<?xml version="1.0"?><Server/><Service/>')
+            with open(os.path.join(conf, "tomcat-users.xml"), 'w') as f:
+                f.write('<?xml version="1.0"?><tomcat-users/>')
+
+            result = find_tomcat_config(custom_path=conf)
+            assert result == conf, f"Expected {conf}, got {result}"
+
+    def test_find_not_existing_path(self):
+        """Test finding config with non-existing path."""
+        result = find_tomcat_config(custom_path="/nonexistent/path")
+        assert result is None, f"Expected None, got {result}"

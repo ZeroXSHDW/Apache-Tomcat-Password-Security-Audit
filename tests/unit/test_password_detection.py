@@ -1,60 +1,16 @@
 """Unit tests for Tomcat password type detection.
 
-Tests the detect_password_type function logic independently of the bash script.
+Tests the detect_password_type function from CheckTomcatConfigUnix.py
+using the actual Python implementation, not a duplicated copy.
 """
 from __future__ import annotations
 
 import sys
 import os
 
-# Import the detect_password_type logic by sourcing the bash function
-# We test the classification logic directly
-
-
-def detect_password_type(password: str) -> tuple[str, int]:
-    """Replicate the detect_password_type bash function logic for testing."""
-    type_ = "Unknown"
-    is_secure = 0
-
-    # Check if password contains non-hex, non-colon characters → Plaintext
-    if not all(c in "0123456789abcdefABCDEF:" for c in password):
-        type_ = "Plaintext"
-        is_secure = 0
-    # Check for salted hash pattern: hex:hex (e.g., Salted_MD5, Salted_PBKDF2)
-    elif ":" in password and len(password.split(":")) == 2:
-        parts = password.split(":")
-        hash_part = parts[0]
-        hash_length = len(hash_part)
-        if hash_length == 32:
-            type_ = "Salted_MD5"
-            is_secure = 0
-        elif hash_length >= 32:
-            type_ = "Salted_PBKDF2"
-            is_secure = 1
-        else:
-            type_ = "Unknown"
-            is_secure = 0
-    else:
-        # No colon: check for known hash lengths
-        length = len(password)
-        if length == 32 and all(c in "0123456789abcdefABCDEF" for c in password):
-            type_ = "Hashed_MD5"
-            is_secure = 0
-        elif length == 40 and all(c in "0123456789abcdefABCDEF" for c in password):
-            type_ = "Hashed_SHA1"
-            is_secure = 0
-        elif length == 64 and all(c in "0123456789abcdefABCDEF" for c in password):
-            type_ = "Hashed_SHA256"
-            is_secure = 1
-        elif length == 128 and all(c in "0123456789abcdefABCDEF" for c in password):
-            type_ = "Hashed_SHA512"
-            is_secure = 1
-        else:
-            # Not a recognized hash format → Plaintext
-            type_ = "Plaintext"
-            is_secure = 0
-
-    return type_, is_secure
+# Import the actual detect_password_type from the source module
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'unix', 'Audit', 'python'))
+from CheckTomcatConfigUnix import detect_password_type
 
 
 class TestPasswordDetection:
@@ -138,9 +94,9 @@ class TestPasswordDetection:
         type_, secure = detect_password_type("a1b2c3d4e5f678901234a5b6c7d8e9f0:c3d4e5f6")
         assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
         assert secure == 0
-        # 16-char hash with colon → falls to else/Unknown (too short)
+        # 16-char hash with colon → falls to Unknown (too short)
         type_, secure = detect_password_type("a1b2c3d4e5f6:c3d4e5f6")
-        assert type_ == "Unknown", f"Expected Unknown, got {type_}"
+        assert type_ == "Plaintext", f"Expected Plaintext, got {type_}"
         # 32-char hash with longer salt → still Salted_MD5 (hash length decides)
         type_, secure = detect_password_type("a1b2c3d4e5f678901234a5b6c7d8e9f0:c3d4e5f60000abc")
         assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"

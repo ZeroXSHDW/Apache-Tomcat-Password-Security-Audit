@@ -316,11 +316,11 @@ def check_config_compliance(
         return "Non-compliant"
     
     # Check iterations
-    if config.iterations < REQUIREMENTS["iterations"]:
+    if config.iterations < requirements["iterations"]:
         return "Non-compliant"
     
     # Check salt length
-    if config.salt_length < REQUIREMENTS["salt_length"]:
+    if config.salt_length < requirements["salt_length"]:
         return "Non-compliant"
     
     return "Compliant"
@@ -441,10 +441,9 @@ def find_tomcat_config(custom_path: Optional[str] = None) -> Optional[str]:
 
 def write_csv_log(message: str) -> None:
     """Write a message to the CSV log file."""
-    timestamp = subprocess.run(
-        ['date', '+%Y-%m-%d %H:%M:%S'],
-        capture_output=True, text=True
-    ).stdout.strip()
+    from datetime import datetime
+    
+    timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     
     # Create header if file doesn't exist
     if not os.path.exists(LOG_FILE):
