@@ -78,27 +78,47 @@ class TestCompliance:
         result = check_config_compliance("7.0", config, user)
         assert result == "Compliant", f"Expected Compliant, got {result}"
 
-    def test_check_config_compliance_message_digest_80_sha512(self):
-        """8.0 with MessageDigestCredentialHandler using SHA-512 should be Compliant."""
+    def test_check_config_compliance_message_digest_70_sha256_low_iterations(self):
+        """7.0 with SHA-256 but low iterations should be Non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256", iterations=100, salt_length=16
+        )
+        user = UserInfo(username="test", password="hash", roles="manager", password_type="Hashed_SHA256", is_secure=True, compliance_status="Non-compliant")
+        result = check_config_compliance("7.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_check_config_compliance_message_digest_70_sha256_low_salt(self):
+        """7.0 with SHA-256 but low salt length should be Non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256", iterations=10000, salt_length=4
+        )
+        user = UserInfo(username="test", password="hash", roles="manager", password_type="Hashed_SHA256", is_secure=True, compliance_status="Non-compliant")
+        result = check_config_compliance("7.0", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_check_config_compliance_85_compliant_sha512(self):
+        """8.5 with MessageDigestCredentialHandler using SHA-512 and proper iterations should be Compliant."""
         config = ServerConfig(
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-512", iterations=10000, salt_length=16
         )
         user = UserInfo(username="test", password="hash", roles="manager", password_type="Hashed_SHA512", is_secure=True, compliance_status="Non-compliant")
-        result = check_config_compliance("8.0", config, user)
+        result = check_config_compliance("8.5", config, user)
         assert result == "Compliant", f"Expected Compliant, got {result}"
 
-    def test_check_config_compliance_message_digest_80_sha512(self):
-        """8.0 with MessageDigestCredentialHandler using SHA-512 and proper iterations should be Compliant."""
+    def test_check_config_compliance_85_non_compliant_sha256(self):
+        """8.5 with SHA-256 should be Non-compliant (8.5 requires SHA-512)."""
         config = ServerConfig(
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
-            algorithm="SHA-512", iterations=10000, salt_length=16
+            algorithm="SHA-256", iterations=10000, salt_length=16
         )
-        user = UserInfo(username="test", password="hash", roles="manager", password_type="Hashed_SHA512", is_secure=True, compliance_status="Non-compliant")
-        result = check_config_compliance("8.0", config, user)
-        assert result == "Compliant", f"Expected Compliant, got {result}"
+        user = UserInfo(username="test", password="hash", roles="manager", password_type="Hashed_SHA256", is_secure=True, compliance_status="Non-compliant")
+        result = check_config_compliance("8.5", config, user)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
 
-    def test_check_config_compliance_message_digest_90_sha256(self):
+    def test_check_config_compliance_90_secret_key_handler(self):
         """9.0 with MessageDigestCredentialHandler using SHA-256 should be Non-compliant."""
         config = ServerConfig(
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",

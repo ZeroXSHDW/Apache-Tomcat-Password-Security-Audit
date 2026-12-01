@@ -177,6 +177,15 @@ def detect_tomcat_version(tomcat_home: str) -> Optional[str]:
 def detect_password_type(password: str) -> Tuple[str, bool]:
     """Detect the password type and whether it's secure.
     
+    Tomcat supports the following password formats in tomcat-users.xml:
+    - Plaintext: readable passwords (insecure)
+    - Hashed_MD5: 32-char hex (insecure - MD5)
+    - Hashed_SHA1: 40-char hex (insecure - SHA1)
+    - Hashed_SHA256: 64-char hex (secure for Tomcat 7.0, insecure for 8.x+)
+    - Hashed_SHA512: 128-char hex (secure for 8.x+, insecure for 9.x+)
+    - Salted_MD5: 32-char hash + ':' + salt (insecure - MD5)
+    - Salted_PBKDF2: hash + ':' + salt, where hash >= 32 chars and salt >= 16 chars
+    
     Returns:
         Tuple of (password_type, is_secure)
     """
@@ -190,20 +199,25 @@ def detect_password_type(password: str) -> Tuple[str, bool]:
     # Check for salted hash pattern: hex:hex (e.g., Salted_MD5, Salted_PBKDF2)
     if ':' in password:
         parts = password.split(':')
-        if len(parts) == 2:
-            hash_part = parts[0]
-            salt_part = parts[1]
-            hash_length = len(hash_part)
-            salt_length = len(salt_part)
-            
-            if hash_length == 32:
-                # Salted MD5 format (hash:salt)
-                return "Salted_MD5", False
-            elif hash_length >= 32:
-                # Salted PBKDF2 format - need to check salt length
-                if salt_length >= 16:
-                    return "Salted_PBKDF2", True
+        hash_part = parts[0]
+        salt_part = parts[1] if len(parts) > 1 else ""
+        hash_length = len(hash_part)
+        salt_length = len(salt_part)
+        
+        if hash_length == 32:
+            # Salted MD5 format (hash:salt) - 32-char hex hash
+            # Empty salt still counts as Salted_MD5
+            return "Salted_MD5", False
+        elif hash_length >= 32:
+            # Salted PBKDF2 format - generic salted hash
+            # For security, salt should be at least 16 chars
+            # Only consider it Salted_PBKDF2 if there's at least a second part
+            if len(parts) > 1 and salt_length >= 16:
+                return "Salted_PBKDF2", True
+            if len(parts) > 1:
                 return "Salted_PBKDF2", False
+        # hash_length < 32 with colon - not a recognized salted format
+        return "Plaintext", False
     
     # No colon: check for known hash lengths
     length = len(password)
@@ -246,7 +260,14 @@ def parse_server_xml(server_xml_path: str) -> ServerConfig:
                 config.algorithm = ch.get("algorithm", "None")
                 config.iterations = int(ch.get("iterations", "0"))
                 config.salt_length = int(ch.get("saltLength", "0"))
-                config.key_length = int(ch.get("keyLength", "0")) if ch.get("keyLength") else None
+                key_length_str = ch.get("keyLength")
+                if key_length_str is not None:
+                    try:
+                        config.key_length = int(key_length_str)
+                    except ValueError:
+                        config.key_length = None
+                else:
+                    config.key_length = None
         
         return config
     except ET.ParseError as e:
