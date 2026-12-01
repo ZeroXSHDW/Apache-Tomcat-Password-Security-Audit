@@ -226,10 +226,12 @@ def detect_password_type(password: str) -> Tuple[str, bool]:
     elif length == 40 and re.match(r'^[0-9a-fA-F]{40}$', password):
         return "Hashed_SHA1", False
     elif length == 64 and re.match(r'^[0-9a-fA-F]{64}$', password):
-        # Could be SHA-256, check if it's actually a plain 64-char hex (no salt)
-        return "Hashed_SHA256", True
+        # 64-char hex string stored as password - NOT secure without salt
+        # Users could have password = "94f9b6c8..." which is just stored as-is
+        return "Hashed_SHA256", False
     elif length == 128 and re.match(r'^[0-9a-fA-F]{128}$', password):
-        return "Hashed_SHA512", True
+        # 128-char hex string stored as password - NOT secure without salt
+        return "Hashed_SHA512", False
     
     # Not a recognized hash format → Plaintext
     return "Plaintext", False

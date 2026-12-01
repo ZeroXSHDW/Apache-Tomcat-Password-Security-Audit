@@ -249,7 +249,7 @@ class TestParseUsersXml:
             assert users[0].is_secure is False
 
     def test_parse_hashed_sha256(self):
-        """Test parsing tomcat-users.xml with Hashed_SHA256 password."""
+        """Test parsing tomcat-users.xml with Hashed_SHA256 password (NOT secure without salt)."""
         xml_content = '<tomcat-users><user username="testuser" password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774" roles="manager"/></tomcat-users>'
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -260,7 +260,8 @@ class TestParseUsersXml:
             users = parse_users_xml(users_xml)
             assert len(users) == 1
             assert users[0].password_type == "Hashed_SHA256"
-            assert users[0].is_secure is True
+            # SHA256 without salt is NOT secure - it's just a hex string stored as password
+            assert users[0].is_secure is False
 
 
 class TestCheckConfigCompliance:

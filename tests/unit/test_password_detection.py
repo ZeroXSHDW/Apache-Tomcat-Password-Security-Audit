@@ -46,18 +46,20 @@ class TestPasswordDetection:
         assert secure is False
 
     def test_hashed_sha256_64hex(self):
-        """64-char hex hash → Hashed_SHA256."""
+        """64-char hex hash → Hashed_SHA256 (NOT secure without salt)."""
         type_, secure = detect_password_type("94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774")
         assert type_ == "Hashed_SHA256", f"Expected Hashed_SHA256, got {type_}"
-        assert secure is True
+        # SHA256 without salt is NOT secure - it's just a hex string stored as password
+        assert secure is False
 
     def test_hashed_sha512_128hex(self):
-        """128-char hex hash → Hashed_SHA512."""
+        """128-char hex hash → Hashed_SHA512 (NOT secure without salt)."""
         type_, secure = detect_password_type(
             "eede1e3b1840e3a3c2283ff623e3db6b4d8abfad6bded83fd36f9db08e7c3f2c2df0b5b7e6c9c0d1ebfe7e3b3c3d8b0e7f9d0c1f7e6b4c3b2a1f0e9d8c7b6a5f"
         )
         assert type_ == "Hashed_SHA512", f"Expected Hashed_SHA512, got {type_}"
-        assert secure is True
+        # SHA512 without salt is NOT secure - it's just a hex string stored as password
+        assert secure is False
 
     def test_salted_md5_32hex_colon_16hex(self):
         """Salted MD5: 32-char hash + colon + 16-char salt."""
@@ -134,10 +136,11 @@ class TestPasswordDetection:
         assert secure is False
 
     def test_uppercase_hex(self):
-        """Uppercase hex characters should be recognized."""
+        """Uppercase hex characters should be recognized (NOT secure without salt)."""
         type_, secure = detect_password_type("94F9B6C88F1B2B3B3363B7F4174480C1B3913B8200CB0A50F2974F2BC90BC774")
         assert type_ == "Hashed_SHA256", f"Expected Hashed_SHA256, got {type_}"
-        assert secure is True
+        # Uppercase hex SHA256 without salt is NOT secure - it's just a hex string stored as password
+        assert secure is False
 
     def test_40_char_hash_with_salt(self):
         """40-char hash (like SHA1) + salt should be detected as Salted_PBKDF2."""
