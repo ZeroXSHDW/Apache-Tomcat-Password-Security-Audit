@@ -21,7 +21,7 @@ from CheckTomcatConfigUnix import (
 )
 
 
-class TestDetectTomcatVersion:
+class TestDetectTomcatVersion(unittest.TestCase):
     """Test Tomcat version detection."""
 
     def test_version_from_release_notes_90(self):
