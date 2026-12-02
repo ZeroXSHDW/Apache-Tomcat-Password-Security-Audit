@@ -387,6 +387,9 @@ def check_user_compliance(
         if tomcat_version == "7.0":
             return "Non-compliant"  # SHA-512 not supported in 7.0
         elif tomcat_version in ("8.0", "8.5"):
+            # Check credential handler first - no handler means non-compliant
+            if config.credential_handler == "None" or config.credential_handler == "Unknown":
+                return "Non-compliant"
             if (config.algorithm == "SHA-512" and
                     config.iterations >= 10000 and
                     config.salt_length >= 16):
@@ -400,6 +403,9 @@ def check_user_compliance(
         if tomcat_version == "7.0":
             return "Non-compliant"  # PBKDF2 not supported in 7.0
         elif tomcat_version in ("8.0", "8.5"):
+            # Check credential handler first - no handler means non-compliant
+            if config.credential_handler == "None" or config.credential_handler == "Unknown":
+                return "Non-compliant"
             # SHA-512 with PBKDF2 in MessageDigestCredentialHandler
             if (config.algorithm in ("SHA-256", "SHA-512") and
                     config.iterations >= 10000 and
