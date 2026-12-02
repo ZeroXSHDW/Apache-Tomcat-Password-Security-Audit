@@ -699,11 +699,11 @@ write_log "Tomcat $test_version installation completed successfully" "INFO"
 
 # After creating tomcat-users.xml, ensure only the specified user is present
 # Remove all other uncommented <user ...> entries
-if [ -n "$USERNAME" ] && [ -n "$PASSWORD" ] && [ -n "$ROLES" ]; then
+if [ -n "$USERNAME" ] && [ -n "$hash" ] && [ -n "$ROLES" ]; then
     # Remove all uncommented <user ...> lines
     sed -i '/^[[:space:]]*<user /d' "$users_xml"
-    # Insert the specified user before </tomcat-users>
-    sed -i "/<\/tomcat-users>/i \\  <user username=\"$USERNAME\" password=\"$PASSWORD\" roles=\"$ROLES\"/>" "$users_xml"
+    # Insert the specified user with SECURE HASH before </tomcat-users>
+    sed -i "/<\/tomcat-users>/i \\  <user username=\"$USERNAME\" password=\"$hash\" roles=\"$ROLES\"/>" "$users_xml"
     echo "[INFO] Only user $USERNAME is present in tomcat-users.xml."
 fi
 

@@ -742,7 +742,9 @@ audit_tomcat_config() {
     fi
 
     # Detect Tomcat version
-    local tomcat_version=$(detect_tomcat_version "$tomcat_home")
+    # (separate assignment from test so the subshell exit code is not masked by `local`)
+    local tomcat_version
+    tomcat_version=$(detect_tomcat_version "$tomcat_home")
     if [ $? -ne 0 ]; then
         write_log "ERROR - Failed to detect Tomcat version due to invalid installation"
         local timestamp="$exec_time"
