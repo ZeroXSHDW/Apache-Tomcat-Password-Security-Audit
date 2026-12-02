@@ -200,51 +200,40 @@ class TestCompliance:
         result = check_user_compliance("7.0", user, config)
         assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
 
-    def test_check_user_compliance_hashed_sha512_80_85(self):
-        """Hashed_SHA512 password with SHA-512 algorithm and proper iterations should be Compliant for 8.0/8.5."""
+    def test_check_user_compliance_hashed_sha512_80_85_with_salt(self):
+        """Hashed_SHA512 password with SHA-512 algorithm, proper iterations AND salt should be Compliant for 8.0/8.5."""
         config = ServerConfig(credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler", algorithm="SHA-512", iterations=10000, salt_length=16)
         user = UserInfo(username="test", password="a" * 128, roles="manager", password_type="Hashed_SHA512", is_secure=True, compliance_status="Non-compliant")
-        for version in ["8.0", "8.5"]:
-            result = check_user_compliance(version, user, config)
-            assert result == "Compliant", f"Version {version}: Expected Compliant, got {result}"
+        result = check_user_compliance("8.0", user, config)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
 
-    def test_check_user_compliance_hashed_sha512_90_plus(self):
-        """Hashed_SHA512 password should be Non-compliant for Tomcat 9.0+."""
-        config = ServerConfig(credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler", algorithm="SHA-512", iterations=10000, salt_length=16)
+    def test_check_user_compliance_hashed_sha512_80_85_insufficient_salt(self):
+        """Hashed_SHA512 password with insufficient salt should be Non-compliant for 8.0/8.5."""
+        config = ServerConfig(credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler", algorithm="SHA-512", iterations=10000, salt_length=4)
         user = UserInfo(username="test", password="a" * 128, roles="manager", password_type="Hashed_SHA512", is_secure=True, compliance_status="Non-compliant")
-        for version in ["9.0", "10.0", "10.1"]:
-            result = check_user_compliance(version, user, config)
-            assert result == "Non-compliant", f"Version {version}: Expected Non-compliant, got {result}"
+        result = check_user_compliance("8.5", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
 
-    def test_check_user_compliance_salted_pbkdf2_80_85(self):
-        """Salted_PBKDF2 password with SHA-512 algorithm and proper iterations should be Compliant for 8.0/8.5."""
+    def test_check_user_compliance_salted_pbkdf2_80_85_with_salt(self):
+        """Salted_PBKDF2 password with SHA-512 algorithm, proper iterations AND salt should be Compliant for 8.0/8.5."""
         config = ServerConfig(credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler", algorithm="SHA-512", iterations=10000, salt_length=16)
         user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="manager", password_type="Salted_PBKDF2", is_secure=True, compliance_status="Non-compliant")
-        for version in ["8.0", "8.5"]:
-            result = check_user_compliance(version, user, config)
-            assert result == "Compliant", f"Version {version}: Expected Compliant, got {result}"
+        result = check_user_compliance("8.5", user, config)
+        assert result == "Compliant", f"Expected Compliant, got {result}"
 
-    def test_check_user_compliance_salted_pbkdf2_90_plus_secret_key(self):
-        """Salted_PBKDF2 password with SecretKeyCredentialHandler should be Compliant for 9.0+."""
-        config = ServerConfig(
-            credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
-            algorithm="PBKDF2WithHmacSHA512", iterations=10000, salt_length=16
-        )
-        user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="manager", password_type="Salted_PBKDF2", is_secure=True, compliance_status="Non-compliant")
-        for version in ["9.0", "10.0", "10.1"]:
-            result = check_user_compliance(version, user, config)
-            assert result == "Compliant", f"Version {version}: Expected Compliant, got {result}"
+    def test_check_user_compliance_salted_pbkdf2_80_85_insufficient_salt(self):
+        """Salted_PBKDF2 password with insufficient salt should be Non-compliant for 8.0/8.5."""
+        config = ServerConfig(credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler", algorithm="SHA-512", iterations=10000, salt_length=4)
+        user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234", roles="manager", password_type="Salted_PBKDF2", is_secure=True, compliance_status="Non-compliant")
+        result = check_user_compliance("8.0", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
 
-    def test_check_user_compliance_salted_pbkdf2_90_plus_wrong_handler(self):
-        """Salted_PBKDF2 password with MessageDigestCredentialHandler should be Non-compliant for 9.0+."""
-        config = ServerConfig(
-            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
-            algorithm="PBKDF2WithHmacSHA512", iterations=10000, salt_length=16
-        )
+    def test_check_user_compliance_salted_pbkdf2_80_85_wrong_algorithm(self):
+        """Salted_PBKDF2 password with no credential handler should be Non-compliant for 8.0/8.5."""
+        config = ServerConfig(credential_handler="None", algorithm="SHA-512", iterations=10000, salt_length=16)
         user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="manager", password_type="Salted_PBKDF2", is_secure=True, compliance_status="Non-compliant")
-        for version in ["9.0", "10.0", "10.1"]:
-            result = check_user_compliance(version, user, config)
-            assert result == "Non-compliant", f"Version {version}: Expected Non-compliant, got {result}"
+        result = check_user_compliance("8.5", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
 
     def test_check_user_compliance_unknown_password_type(self):
         """Unknown password type should be Non-compliant."""

@@ -9,13 +9,11 @@ import glob
 import logging
 import os
 import re
-import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Optional, Tuple, List, Dict, Any
+from typing import Optional, Tuple, List
 
 # Configure logging (avoid duplicate handlers if module is re-imported)
 logger = logging.getLogger(__name__)
@@ -389,7 +387,9 @@ def check_user_compliance(
         if tomcat_version == "7.0":
             return "Non-compliant"  # SHA-512 not supported in 7.0
         elif tomcat_version in ("8.0", "8.5"):
-            if config.algorithm == "SHA-512" and config.iterations >= 10000:
+            if (config.algorithm == "SHA-512" and
+                    config.iterations >= 10000 and
+                    config.salt_length >= 16):
                 return "Compliant"
             return "Non-compliant"
         else:
@@ -400,16 +400,18 @@ def check_user_compliance(
         if tomcat_version == "7.0":
             return "Non-compliant"  # PBKDF2 not supported in 7.0
         elif tomcat_version in ("8.0", "8.5"):
-            # SHA-256 or SHA-512 with PBKDF2 in MessageDigestCredentialHandler
-            if config.algorithm in ("SHA-256", "SHA-512") and config.iterations >= 10000:
+            # SHA-512 with PBKDF2 in MessageDigestCredentialHandler
+            if (config.algorithm in ("SHA-256", "SHA-512") and
+                    config.iterations >= 10000 and
+                    config.salt_length >= 16):
                 return "Compliant"
             return "Non-compliant"
         else:
             # 9.0+ requires SecretKeyCredentialHandler with PBKDF2WithHmacSHA512
             if (config.credential_handler == "org.apache.catalina.realm.SecretKeyCredentialHandler" and
-                config.algorithm == "PBKDF2WithHmacSHA512" and
-                config.iterations >= 10000 and
-                config.salt_length >= 16):
+                    config.algorithm == "PBKDF2WithHmacSHA512" and
+                    config.iterations >= 10000 and
+                    config.salt_length >= 16):
                 return "Compliant"
             return "Non-compliant"
     
