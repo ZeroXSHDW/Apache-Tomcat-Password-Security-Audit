@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Optional, Tuple, List
@@ -477,8 +478,6 @@ def find_tomcat_config(custom_path: Optional[str] = None) -> Optional[str]:
 
 def write_csv_log(message: str) -> None:
     """Write a message to the CSV log file."""
-    from datetime import datetime
-    
     timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     
     # Create header if file doesn't exist or is empty

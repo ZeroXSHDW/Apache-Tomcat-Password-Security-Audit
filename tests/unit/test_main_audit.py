@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import os
 import tempfile  # Fixed: was missing import that caused NameError
+import unittest  # Added: required for TestCase base class
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'unix', 'Audit', 'python'))
 
@@ -586,6 +587,40 @@ class TestFindTomcatConfig:
 
             result = find_tomcat_config(custom_path=conf)
             assert result == conf, f"Expected {conf}, got {result}"
+
+    def test_find_custom_path_missing_users_xml(self):
+        """Test custom path with server.xml but missing tomcat-users.xml."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+            with open(os.path.join(conf, "server.xml"), 'w') as f:
+                f.write('<?xml version="1.0"?><Server/><Service/>')
+            # Missing tomcat-users.xml
+
+            result = find_tomcat_config(custom_path=conf)
+            assert result is None, f"Expected None, got {result}"
+
+    def test_find_custom_path_missing_server_xml(self):
+        """Test custom path with tomcat-users.xml but missing server.xml."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+            with open(os.path.join(conf, "tomcat-users.xml"), 'w') as f:
+                f.write('<?xml version="1.0"?><tomcat-users/>')
+            # Missing server.xml
+
+            result = find_tomcat_config(custom_path=conf)
+            assert result is None, f"Expected None, got {result}"
+
+    def test_find_custom_path_is_file_not_dir(self):
+        """Test custom path pointing to a file (not a directory)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            file_path = os.path.join(tmp, "not_a_dir")
+            with open(file_path, 'w') as f:
+                f.write("some content")
+
+            result = find_tomcat_config(custom_path=file_path)
+            assert result is None, f"Expected None, got {result}"
 
     def test_find_not_existing_path(self):
         """Test finding config with non-existing path."""

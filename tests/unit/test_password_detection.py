@@ -204,3 +204,84 @@ class TestPasswordDetection:
         """Password starting with colon → Plaintext."""
         type_, secure = detect_password_type(":abcdef")
         assert type_ == "Plaintext"
+
+    def test_31_hex_chars_no_colon(self):
+        """31 hex characters (just below MD5) → Plaintext."""
+        type_, secure = detect_password_type("1" * 31)
+        assert type_ == "Plaintext"
+
+    def test_33_hex_chars_no_colon(self):
+        """33 hex characters (not a standard hash length) → Plaintext."""
+        type_, secure = detect_password_type("1" * 33)
+        assert type_ == "Plaintext"
+
+    def test_41_hex_chars_no_colon(self):
+        """41 hex characters (just above SHA1) → Plaintext."""
+        type_, secure = detect_password_type("1" * 41)
+        assert type_ == "Plaintext"
+
+    def test_65_hex_chars_no_colon(self):
+        """65 hex characters (not a standard hash length) → Plaintext."""
+        type_, secure = detect_password_type("1" * 65)
+        assert type_ == "Plaintext"
+
+    def test_129_hex_chars_no_colon(self):
+        """129 hex characters (not a standard hash length) → Plaintext."""
+        type_, secure = detect_password_type("1" * 129)
+        assert type_ == "Plaintext"
+
+    def test_mixed_case_hex_no_colon(self):
+        """Mixed case hex without colon → Hashed_SHA256."""
+        type_, secure = detect_password_type("94F9b6c88f1b2b3b3363b7f4174480C1b3913b8200Cb0a50f2974F2bc90bc774")
+        assert type_ == "Hashed_SHA256"
+
+    def test_hex_with_colon_non_hex_hash(self):
+        """Colon-separated with non-hex hash part → Plaintext."""
+        type_, secure = detect_password_type("ghij:1234")
+        assert type_ == "Plaintext"
+
+    def test_double_colon(self):
+        """Password with double colon → Plaintext."""
+        type_, secure = detect_password_type("abc::def")
+        assert type_ == "Plaintext"
+
+    def test_colon_at_start(self):
+        """Password starting with colon → Plaintext."""
+        type_, secure = detect_password_type(":abcdef")
+        assert type_ == "Plaintext"
+
+    def test_32_char_hash_colon_empty_salt(self):
+        """32-char hash + colon + empty salt → Salted_MD5."""
+        type_, secure = detect_password_type("8208b5051cdd2b35cfba7f0b70b57e7f:")
+        assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
+        assert secure is False
+
+    def test_32_char_hash_colon_short_salt(self):
+        """32-char hash + colon + short salt (4 chars) → Salted_MD5."""
+        type_, secure = detect_password_type("8208b5051cdd2b35cfba7f0b70b57e7f:1234")
+        assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
+        assert secure is False
+
+    def test_33_char_hash_colon_short_salt(self):
+        """33-char hash + colon + short salt → Salted_PBKDF2 (not secure)."""
+        type_, secure = detect_password_type("4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234")
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is False
+
+    def test_40_char_hash_colon_16_salt_secure(self):
+        """40-char hash + colon + 16-char salt → Salted_PBKDF2 (secure)."""
+        type_, secure = detect_password_type("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6:1234567890abcdef")
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is True
+
+    def test_64_char_hash_colon_15_salt_not_secure(self):
+        """64-char hash + colon + 15-char salt → Salted_PBKDF2 (not secure)."""
+        type_, secure = detect_password_type("94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcde")
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is False
+
+    def test_64_char_hash_colon_16_salt_secure(self):
+        """64-char hash + colon + 16-char salt → Salted_PBKDF2 (secure)."""
+        type_, secure = detect_password_type("94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcdef")
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is True
