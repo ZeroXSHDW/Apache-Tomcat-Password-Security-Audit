@@ -269,13 +269,20 @@ detect_password_type() {
     # Check for salted hash pattern: hex:hex (e.g., Salted_MD5, Salted_PBKDF2)
     elif [[ "$password" =~ ^([0-9a-fA-F]+):([0-9a-fA-F]+)$ ]]; then
         local hash_part="${BASH_REMATCH[1]}"
+        local salt_part="${BASH_REMATCH[2]}"
         local hash_length=${#hash_part}
+        local salt_length=${#salt_part}
         if [ "$hash_length" -eq 32 ]; then
             type="Salted_MD5"
             is_secure=0
         elif [ "$hash_length" -ge 32 ]; then
             type="Salted_PBKDF2"
-            is_secure=1
+            # For security, salt should be at least 16 chars
+            if [ "$salt_length" -ge 16 ]; then
+                is_secure=1
+            else
+                is_secure=0
+            fi
         else
             type="Unknown"
             is_secure=0
@@ -291,10 +298,10 @@ detect_password_type() {
             is_secure=0
         elif [ "$length" -eq 64 ] && [[ "$password" =~ ^[0-9a-fA-F]{64}$ ]]; then
             type="Hashed_SHA256"
-            is_secure=1
+            is_secure=0
         elif [ "$length" -eq 128 ] && [[ "$password" =~ ^[0-9a-fA-F]{128}$ ]]; then
             type="Hashed_SHA512"
-            is_secure=1
+            is_secure=0
         else
             # Not a recognized hash format → Plaintext
             type="Plaintext"

@@ -106,6 +106,47 @@ class TestDetectTomcatVersion:
             result = detect_tomcat_version(tomcat_dir)
             assert result == "10.0", f"Expected 10.0, got {result}"
 
+    def test_version_unknown_returns_none(self):
+        """Test that unknown version returns None."""
+        with tempfile.TemporaryDirectory() as tmp:
+            # No RELEASE-NOTES, no recognizable directory name
+            result = detect_tomcat_version(tmp)
+            assert result is None, f"Expected None, got {result}"
+
+    def test_version_from_release_notes_70(self):
+        """Test version detection from RELEASE-NOTES file (7.0)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            version_file = os.path.join(tmp, "RELEASE-NOTES")
+            with open(version_file, 'w') as f:
+                f.write("Apache Tomcat Version 7.0.91\n")
+            result = detect_tomcat_version(tmp)
+            assert result == "7.0", f"Expected 7.0, got {result}"
+
+    def test_version_from_release_notes_80(self):
+        """Test version detection from RELEASE-NOTES file (8.0)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            version_file = os.path.join(tmp, "RELEASE-NOTES")
+            with open(version_file, 'w') as f:
+                f.write("Apache Tomcat Version 8.0.51\n")
+            result = detect_tomcat_version(tmp)
+            assert result == "8.0", f"Expected 8.0, got {result}"
+
+    def test_version_from_directory_name_tomcat101(self):
+        """Test version detection from directory name (tomcat10.1)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "apache-tomcat10.1")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "10.1", f"Expected 10.1, got {result}"
+
+    def test_version_from_directory_name_tomcat10(self):
+        """Test version detection from directory name (tomcat10 without .1)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "apache-tomcat10")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "10.0", f"Expected 10.0, got {result}"
+
 
 class TestParseServerXml:
     """Test server.xml parsing."""
@@ -550,6 +591,84 @@ class TestFindTomcatConfig:
         """Test finding config with non-existing path."""
         result = find_tomcat_config(custom_path="/nonexistent/path")
         assert result is None, f"Expected None, got {result}"
+
+
+class TestWriteCsvLog:
+    """Test CSV log writing."""
+
+    def test_write_csv_log_creates_file_with_header(self):
+        """Test that write_csv_log creates file with header."""
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = os.path.join(tmp, "test.csv")
+            # Temporarily replace LOG_FILE
+            import CheckTomcatConfigUnix
+            original_log_file = CheckTomcatConfigUnix.LOG_FILE
+            CheckTomcatConfigUnix.LOG_FILE = log_file
+            try:
+                CheckTomcatConfigUnix.write_csv_log("Test message")
+                assert os.path.exists(log_file)
+                with open(log_file, 'r') as f:
+                    content = f.read()
+                assert "Timestamp,Message" in content
+                assert "Test message" in content
+            finally:
+                CheckTomcatConfigUnix.LOG_FILE = original_log_file
+
+    def test_write_csv_log_appends_to_existing_file(self):
+        """Test that write_csv_log appends to existing file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = os.path.join(tmp, "test.csv")
+            # Create file with header
+            with open(log_file, 'w') as f:
+                f.write("Timestamp,Message\n")
+            import CheckTomcatConfigUnix
+            original_log_file = CheckTomcatConfigUnix.LOG_FILE
+            CheckTomcatConfigUnix.LOG_FILE = log_file
+            try:
+                CheckTomcatConfigUnix.write_csv_log("First message")
+                CheckTomcatConfigUnix.write_csv_log("Second message")
+                with open(log_file, 'r') as f:
+                    content = f.read()
+                lines = content.strip().split('\n')
+                assert len(lines) == 3  # header + 2 messages
+                assert "First message" in content
+                assert "Second message" in content
+            finally:
+                CheckTomcatConfigUnix.LOG_FILE = original_log_file
+
+    def test_write_csv_log_handles_empty_existing_file(self):
+        """Test that write_csv_log adds header to empty existing file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = os.path.join(tmp, "test.csv")
+            # Create empty file
+            open(log_file, 'w').close()
+            import CheckTomcatConfigUnix
+            original_log_file = CheckTomcatConfigUnix.LOG_FILE
+            CheckTomcatConfigUnix.LOG_FILE = log_file
+            try:
+                CheckTomcatConfigUnix.write_csv_log("Test message")
+                with open(log_file, 'r') as f:
+                    content = f.read()
+                assert "Timestamp,Message" in content
+                assert "Test message" in content
+            finally:
+                CheckTomcatConfigUnix.LOG_FILE = original_log_file
+
+    def test_write_csv_log_escapes_quotes(self):
+        """Test that write_csv_log escapes quotes in message."""
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = os.path.join(tmp, "test.csv")
+            import CheckTomcatConfigUnix
+            original_log_file = CheckTomcatConfigUnix.LOG_FILE
+            CheckTomcatConfigUnix.LOG_FILE = log_file
+            try:
+                CheckTomcatConfigUnix.write_csv_log('Message with "quotes"')
+                with open(log_file, 'r') as f:
+                    content = f.read()
+                # Quotes should be doubled for CSV
+                assert '""quotes""' in content
+            finally:
+                CheckTomcatConfigUnix.LOG_FILE = original_log_file
 
 
 class TestAdditionalComplianceScenarios:

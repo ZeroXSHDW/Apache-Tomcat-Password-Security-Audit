@@ -481,8 +481,8 @@ def write_csv_log(message: str) -> None:
     
     timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     
-    # Create header if file doesn't exist
-    if not os.path.exists(LOG_FILE):
+    # Create header if file doesn't exist or is empty
+    if not os.path.exists(LOG_FILE) or os.path.getsize(LOG_FILE) == 0:
         with open(LOG_FILE, 'w') as f:
             f.write("Timestamp,Message\n")
     
