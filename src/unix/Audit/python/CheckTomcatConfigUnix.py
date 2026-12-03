@@ -11,17 +11,15 @@ cross-platform compatibility.
 from __future__ import annotations
 
 import argparse
-import glob
 import logging
 import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Optional, Tuple
-
-import xml.etree.ElementTree as ET
+from xml.parsers import expat
 
 # Configure logging (avoid duplicate handlers if module is re-imported)
 logger = logging.getLogger(__name__)
@@ -95,17 +93,19 @@ VERSION_COMPLIANCE = {
 # Supported versions
 SUPPORTED_VERSIONS = list(VERSION_COMPLIANCE)
 
-# Map a full "X.Y.Z" version to the supported "X.Y" family.
-# Longest prefixes first so "10.1" wins over "10.".
-_VERSION_PREFIXES = ("10.1", "8.5", "7.0", "10.", "9.", "8.")
 
+def map_full_version(full_version: str) -> str | None:
+    """Map a full version string (e.g. "9.0.65") to a supported family ("9.0").
 
-def map_full_version(full_version: str) -> Optional[str]:
-    """Map a full version string (e.g. "9.0.65") to a supported family ("9.0")."""
-    for prefix in _VERSION_PREFIXES:
-        if full_version.startswith(prefix):
-            return prefix.rstrip(".") if prefix.endswith(".") else prefix
-    return None
+    Returns None for unknown or unsupported versions. The major.minor family
+    is extracted first ("8.5.99" -> "8.5") and then validated against
+    VERSION_COMPLIANCE, so only audited Tomcat families are recognized.
+    """
+    match = re.match(r"^(\d+\.\d+)", full_version)
+    if not match:
+        return None
+    family = match.group(1)
+    return family if family in VERSION_COMPLIANCE else None
 
 
 # Roots scanned by the filesystem fallback in find_tomcat_config().
@@ -121,7 +121,7 @@ class ServerConfig:
     algorithm: str = "None"
     iterations: int = 0
     salt_length: int = 0
-    key_length: Optional[int] = None
+    key_length: int | None = None
 
 
 @dataclass
@@ -135,7 +135,7 @@ class UserInfo:
     compliance_status: str = "Non-compliant"
 
 
-def detect_tomcat_version(tomcat_home: str) -> Optional[str]:
+def detect_tomcat_version(tomcat_home: str) -> str | None:
     """Detect Tomcat version from various sources."""
     version_file = os.path.join(tomcat_home, "RELEASE-NOTES")
     catalina_jar = os.path.join(tomcat_home, "lib", "catalina.jar")
@@ -149,38 +149,36 @@ def detect_tomcat_version(tomcat_home: str) -> Optional[str]:
                     if match:
                         return map_full_version(match.group(1))
 
-    # Method 2: Check directory name
+    # Method 2: Check directory name (handles "tomcat9", "apache-tomcat-9.0.85",
+    # "tomcat8.5" and similar layouts).
     lower_home = tomcat_home.lower()
-    for name, version in (
-        ("tomcat7", "7.0"),
-        ("tomcat10.1", "10.1"),
-        ("tomcat10", "10.0"),
-        ("tomcat9", "9.0"),
-        ("tomcat8.5", "8.5"),
-        ("tomcat8", "8.0"),
-    ):
-        if name in lower_home:
-            return version
+    dir_match = re.search(r"tomcat[-_.]?(\d+(?:\.\d+)?)", lower_home)
+    if dir_match:
+        candidate = dir_match.group(1)
+        if "." not in candidate:
+            candidate = f"{candidate}.0"
+        if candidate in VERSION_COMPLIANCE:
+            return candidate
 
     # Method 3: Check catalina.jar manifest
     if os.path.exists(catalina_jar):
         try:
             result = subprocess.run(
                 ['unzip', '-p', catalina_jar, 'META-INF/MANIFEST.MF'],
-                capture_output=True, text=True, timeout=10
+                capture_output=True, text=True, timeout=10, check=False
             )
             for line in result.stdout.split('\n'):
                 if 'Implementation-Version' in line:
                     match = re.search(r'Implementation-Version:\s*(\d+\.\d+\.\d+)', line)
                     if match:
                         return map_full_version(match.group(1))
-        except Exception as e:
+        except (OSError, subprocess.SubprocessError) as e:
             logger.warning(f"Could not read catalina.jar manifest: {e}")
 
     return None
 
 
-def detect_password_type(password: str) -> Tuple[str, bool]:
+def detect_password_type(password: str) -> tuple[str, bool]:
     """Detect the password type and whether it's secure.
     
     Tomcat supports the following password formats in tomcat-users.xml:
@@ -243,7 +241,7 @@ def detect_password_type(password: str) -> Tuple[str, bool]:
     return "Plaintext", False
 
 
-def _parse_positive_int(value: Optional[str]) -> int:
+def _parse_positive_int(value: str | None) -> int:
     """Convert an XML attribute to a non-negative int, defaulting to 0 on bad input.
 
     Malformed attributes (empty strings, text, negatives) must never crash the
@@ -255,7 +253,36 @@ def _parse_positive_int(value: Optional[str]) -> int:
         parsed = int(str(value).strip())
     except (TypeError, ValueError):
         return 0
-    return parsed if parsed > 0 else 0
+    return max(0, parsed)
+
+
+def _parse_xml_file(path: str) -> ET.ElementTree:
+    """Parse an XML config file with XML entity expansion disabled.
+
+    Tomcat configuration files never legitimately declare XML entities, so any
+    ``<!ENTITY>`` declaration is treated as tampering (billion-laughs / XXE
+    style payloads) and rejected. The file is first validated with a raw
+    expat parser whose ``EntityDeclHandler`` raises on any entity declaration,
+    then parsed into an ElementTree. This hardens the audit against crafted
+    config files without adding a third-party dependency.
+    """
+    with open(path, "rb") as f:
+        data = f.read()
+
+    validator = expat.ParserCreate()
+
+    def _reject_entity(*_args: object) -> None:
+        raise ET.ParseError(f"XML entity declarations are not allowed: {path}")
+
+    validator.EntityDeclHandler = _reject_entity
+    try:
+        validator.Parse(data, True)
+    except expat.ExpatError as exc:
+        # Normalize to ET.ParseError so callers can handle all parse
+        # failures through a single exception type.
+        raise ET.ParseError(f"Malformed XML in {path}: {exc}") from exc
+
+    return ET.parse(path)
 
 
 def parse_server_xml(server_xml_path: str) -> ServerConfig:
@@ -267,7 +294,7 @@ def parse_server_xml(server_xml_path: str) -> ServerConfig:
         return config
 
     try:
-        tree = ET.parse(server_xml_path)
+        tree = _parse_xml_file(server_xml_path)
         root = tree.getroot()
 
         # Find Realm element
@@ -298,16 +325,16 @@ def parse_server_xml(server_xml_path: str) -> ServerConfig:
         return config
 
 
-def parse_users_xml(users_xml_path: str) -> List[UserInfo]:
+def parse_users_xml(users_xml_path: str) -> list[UserInfo]:
     """Parse tomcat-users.xml and extract user information."""
-    users: List[UserInfo] = []
+    users: list[UserInfo] = []
 
     if not os.path.exists(users_xml_path):
         logger.error(f"tomcat-users.xml not found at {users_xml_path}")
         return users
 
     try:
-        tree = ET.parse(users_xml_path)
+        tree = _parse_xml_file(users_xml_path)
         root = tree.getroot()
 
         for user_elem in root.findall(".//user"):
@@ -412,8 +439,9 @@ def check_user_compliance(
             # Check credential handler first - no handler means non-compliant
             if config.credential_handler in ("None", "Unknown"):
                 return "Non-compliant"
-            # SHA-512 with PBKDF2 in MessageDigestCredentialHandler
-            if (config.algorithm in ("SHA-256", "SHA-512") and
+            # 8.x requires SHA-512 (matches check_config_compliance); SHA-256
+            # is only accepted on 7.0.
+            if (config.algorithm == "SHA-512" and
                     config.iterations >= RECOMMENDED_ITERATIONS and
                     config.salt_length >= RECOMMENDED_SALT_LENGTH):
                 return "Compliant"
@@ -429,7 +457,7 @@ def check_user_compliance(
     return "Non-compliant"
 
 
-def find_tomcat_config(custom_path: Optional[str] = None) -> Optional[str]:
+def find_tomcat_config(custom_path: str | None = None) -> str | None:
     """Find Tomcat configuration directory."""
     if custom_path:
         if os.path.isdir(custom_path) and \
@@ -473,17 +501,21 @@ def find_tomcat_config(custom_path: Optional[str] = None) -> Optional[str]:
 
     # Fallback: search common install roots for a conf/server.xml.
     # Recursively scanning "/" is prohibitively slow, so only the usual
-    # Tomcat locations are searched.
-    for root in _SEARCH_ROOTS:
-        for path in glob.glob(os.path.join(root, "**", "conf", "server.xml"), recursive=True):
-            conf_dir = os.path.dirname(path)
-            if os.path.exists(os.path.join(conf_dir, "tomcat-users.xml")):
-                return conf_dir
+    # Tomcat locations are searched. os.walk with followlinks=False is used
+    # instead of glob's recursive "**" to avoid loops through symlink cycles.
+    for search_root in _SEARCH_ROOTS:
+        if not os.path.isdir(search_root):
+            continue
+        for dirpath, _dirnames, filenames in os.walk(search_root, followlinks=False):
+            if os.path.basename(dirpath) != "conf":
+                continue
+            if "server.xml" in filenames and "tomcat-users.xml" in filenames:
+                return dirpath
 
     return None
 
 
-def _open_log_file() -> Optional[int]:
+def _open_log_file() -> int | None:
     """Open the CSV log file securely for appending.
 
     The log lives in a shared directory (/tmp), so a pre-existing symlink

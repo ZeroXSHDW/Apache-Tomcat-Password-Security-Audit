@@ -17,7 +17,6 @@ import tempfile
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 
 def write_log(message: str, level: str = "INFO") -> None:
@@ -58,11 +57,11 @@ def validate_xml_structure(xml_file: str) -> bool:
         ET.parse(xml_file)
         return True
     except Exception as e:
-        write_log(f"Error validating XML {xml_file}: {str(e)}", "ERROR")
+        write_log(f"Error validating XML {xml_file}: {e!s}", "ERROR")
         return False
 
 
-def secure_parse_xml(xml_file: str) -> Optional[ET.ElementTree]:
+def secure_parse_xml(xml_file: str) -> ET.ElementTree | None:
     """Securely parse XML file with validation.
 
     Args:
@@ -81,7 +80,7 @@ def secure_parse_xml(xml_file: str) -> Optional[ET.ElementTree]:
 
         return ET.parse(xml_file)
     except Exception as e:
-        write_log(f"Error parsing XML {xml_file}: {str(e)}", "ERROR")
+        write_log(f"Error parsing XML {xml_file}: {e!s}", "ERROR")
         return None
 
 
@@ -121,12 +120,12 @@ def secure_write_xml(xml_file: str, xml_content: ET.ElementTree) -> bool:
         os.chmod(xml_file, 0o600)  # Secure permissions
         return True
     except Exception as e:
-        write_log(f"Error writing XML {xml_file}: {str(e)}", "ERROR")
+        write_log(f"Error writing XML {xml_file}: {e!s}", "ERROR")
         if temp_file and os.path.exists(temp_file):
             try:
                 os.remove(temp_file)
-            except:
-                pass
+            except OSError as cleanup_error:
+                write_log(f"Could not remove temp file {temp_file}: {cleanup_error}", "WARNING")
         return False
 
 

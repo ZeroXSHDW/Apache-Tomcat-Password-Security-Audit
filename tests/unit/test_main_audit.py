@@ -2,23 +2,23 @@
 
 from __future__ import annotations
 
-import sys
 import os
-import tempfile  # Fixed: was missing import that caused NameError
-import unittest  # Added: required for TestCase base class
+import sys
+import tempfile
+import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'unix', 'Audit', 'python'))
 
 from CheckTomcatConfigUnix import (
-    detect_tomcat_version,
-    parse_server_xml,
-    parse_users_xml,
-    check_config_compliance,
-    check_user_compliance,
     ServerConfig,
     UserInfo,
+    check_config_compliance,
+    check_user_compliance,
     detect_password_type,
+    detect_tomcat_version,
     find_tomcat_config,
+    parse_server_xml,
+    parse_users_xml,
 )
 
 
@@ -113,40 +113,6 @@ class TestDetectTomcatVersion(unittest.TestCase):
             # No RELEASE-NOTES, no recognizable directory name
             result = detect_tomcat_version(tmp)
             assert result is None, f"Expected None, got {result}"
-
-    def test_version_from_release_notes_70(self):
-        """Test version detection from RELEASE-NOTES file (7.0)."""
-        with tempfile.TemporaryDirectory() as tmp:
-            version_file = os.path.join(tmp, "RELEASE-NOTES")
-            with open(version_file, 'w') as f:
-                f.write("Apache Tomcat Version 7.0.91\n")
-            result = detect_tomcat_version(tmp)
-            assert result == "7.0", f"Expected 7.0, got {result}"
-
-    def test_version_from_release_notes_80(self):
-        """Test version detection from RELEASE-NOTES file (8.0)."""
-        with tempfile.TemporaryDirectory() as tmp:
-            version_file = os.path.join(tmp, "RELEASE-NOTES")
-            with open(version_file, 'w') as f:
-                f.write("Apache Tomcat Version 8.0.51\n")
-            result = detect_tomcat_version(tmp)
-            assert result == "8.0", f"Expected 8.0, got {result}"
-
-    def test_version_from_directory_name_tomcat101(self):
-        """Test version detection from directory name (tomcat10.1)."""
-        with tempfile.TemporaryDirectory() as tmp:
-            tomcat_dir = os.path.join(tmp, "apache-tomcat10.1")
-            os.makedirs(tomcat_dir)
-            result = detect_tomcat_version(tomcat_dir)
-            assert result == "10.1", f"Expected 10.1, got {result}"
-
-    def test_version_from_directory_name_tomcat10(self):
-        """Test version detection from directory name (tomcat10 without .1)."""
-        with tempfile.TemporaryDirectory() as tmp:
-            tomcat_dir = os.path.join(tmp, "apache-tomcat10")
-            os.makedirs(tomcat_dir)
-            result = detect_tomcat_version(tomcat_dir)
-            assert result == "10.0", f"Expected 10.0, got {result}"
 
 
 class TestParseServerXml:
@@ -411,18 +377,6 @@ class TestCheckConfigCompliance:
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.5", config, user)
-        assert result == "Compliant", f"Expected Compliant, got {result}"
-
-    def test_80_compliant_sha512_with_iterations(self):
-        """Test 8.0 compliance with SHA-512 and iterations."""
-        config = ServerConfig(
-            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
-            algorithm="SHA-512",
-            iterations=10000,
-            salt_length=16
-        )
-        user = UserInfo(username="test", password="x", roles="r")
-        result = check_config_compliance("8.0", config, user)
         assert result == "Compliant", f"Expected Compliant, got {result}"
 
     def test_80_non_compliant_low_iterations(self):

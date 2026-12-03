@@ -4,26 +4,21 @@
 #
 # This test harness requires a real Tomcat installation with proper configuration files.
 # Run from the tests/Audit/unix/ directory or specify the path to CheckTomcatConfigUnix.py
+#
+# NOTE: This is a lab integration harness, not a unit test module. It mutates a
+# real Tomcat tree, so it is excluded from pytest collection via pyproject.toml.
 
 import os
-import sys
 import re
-import subprocess
-import logging
-import xml.etree.ElementTree as ET
 import shutil
-import time
-import socket
-import argparse
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
 # Constants
 LOG_FILE = os.path.expanduser("~/TestTomcatConfig.log")
-LOG_DIR = os.path.dirname(LOG_FILE)
-LOG_FILE_PATH = LOG_FILE
-TIMESTAMP = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-HOSTNAME = socket.gethostname()
 
 # Find CheckTomcatConfigUnix.py - search multiple possible locations
 SCRIPT_DIR = Path(__file__).parent.resolve()
@@ -59,16 +54,24 @@ if CHECKTOMCAT_SCRIPT is None:
         CHECKTOMCAT_SCRIPT = Path("./CheckTomcatConfigUnixBash.sh").resolve()
 
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler(LOG_FILE),
-        logging.StreamHandler(sys.stdout)
-    ]
-)
-logger = logging.getLogger(__name__)
+def _setup_logging():
+    """Configure logging that writes to the lab log file.
+
+    Called from main() only, so importing this module has no side effects
+    (important: pytest imports every test_*.py file it discovers).
+    """
+    import logging
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(levelname)s - %(message)s',
+        handlers=[
+            logging.FileHandler(LOG_FILE),
+            logging.StreamHandler(sys.stdout)
+        ]
+    )
+    return logging.getLogger(__name__)
+
 
 def write_log(message, level="INFO"):
     """Write a log message with timestamp and severity level."""
@@ -129,7 +132,7 @@ def validate_xml_structure(xml_file):
         ET.parse(xml_file)
         return True
     except Exception as e:
-        write_log(f"Error validating XML {xml_file}: {str(e)}", "ERROR")
+        write_log(f"Error validating XML {xml_file}: {e!s}", "ERROR")
         return False
 
 def secure_parse_xml(xml_file):
@@ -144,7 +147,7 @@ def secure_parse_xml(xml_file):
         
         return ET.parse(xml_file)
     except Exception as e:
-        write_log(f"Error parsing XML {xml_file}: {str(e)}", "ERROR")
+        write_log(f"Error parsing XML {xml_file}: {e!s}", "ERROR")
         return None
 
 def secure_write_xml(xml_file, xml_content):
@@ -172,7 +175,7 @@ def secure_write_xml(xml_file, xml_content):
         os.chmod(xml_file, 0o600)  # Secure permissions
         return True
     except Exception as e:
-        write_log(f"Error writing XML {xml_file}: {str(e)}", "ERROR")
+        write_log(f"Error writing XML {xml_file}: {e!s}", "ERROR")
         if temp_file and os.path.exists(temp_file):
             os.remove(temp_file)
         return False
@@ -203,10 +206,11 @@ def restore_config_files(conf_path, backup_dir):
         shutil.copy2(os.path.join(backup_dir, "tomcat-users.xml.bak"), users_xml)
         write_log("Restored original configuration files")
     except Exception as e:
-        write_log(f"Error restoring original files: {str(e)}", "ERROR")
+        write_log(f"Error restoring original files: {e!s}", "ERROR")
 
 def main():
     """Main function to run tests."""
+    _setup_logging()
     write_log("Starting tests for CheckTomcatConfigUnix.py...")
     
     # Verify script exists
@@ -356,12 +360,13 @@ def main():
                     cmd,
                     capture_output=True,
                     text=True,
+                    check=False,
                 )
                 write_log(f"Test output: {result.stdout}")
                 if result.returncode != 0:
                     write_log(f"Script stderr: {result.stderr}", "WARNING")
             except subprocess.CalledProcessError as e:
-                write_log(f"Error running CheckTomcatConfigUnix.py: {str(e)}", "ERROR")
+                write_log(f"Error running CheckTomcatConfigUnix.py: {e!s}", "ERROR")
 
     # Restore original files
     restore_config_files(tomcat_conf_path, backup_dir)

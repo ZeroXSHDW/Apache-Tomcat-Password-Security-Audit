@@ -9,6 +9,7 @@ import importlib.util
 import os
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
 
@@ -20,10 +21,13 @@ def _load_module(home: Path):
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Cannot load {HELPERS}")
     module = importlib.util.module_from_spec(spec)
-    with mock.patch.dict(os.environ, {"HOME": str(home)}):
+    with ExitStack() as stack:
+        stack.enter_context(mock.patch.dict(os.environ, {"HOME": str(home)}))
         # Re-bind expanduser target used at module import for the log path.
-        with mock.patch("os.path.expanduser", side_effect=lambda p: str(home / p.lstrip("~/"))):
-            spec.loader.exec_module(module)
+        stack.enter_context(
+            mock.patch("os.path.expanduser", side_effect=lambda p: str(home / p.lstrip("~/")))
+        )
+        spec.loader.exec_module(module)
     return module
 
 

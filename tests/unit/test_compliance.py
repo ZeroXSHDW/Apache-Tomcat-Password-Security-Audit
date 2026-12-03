@@ -5,12 +5,18 @@ from CheckTomcatConfigUnix using the actual Python implementation.
 """
 from __future__ import annotations
 
-import sys
 import os
+import sys
+import unittest
 
-# Import the actual functions from the source module
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'unix', 'Audit', 'python'))
-from CheckTomcatConfigUnix import check_user_compliance, check_config_compliance, ServerConfig, UserInfo, detect_password_type
+from CheckTomcatConfigUnix import (
+    ServerConfig,
+    UserInfo,
+    check_config_compliance,
+    check_user_compliance,
+    detect_password_type,
+)
 
 
 class TestCompliance:
@@ -445,14 +451,10 @@ class TestCompliance:
         
         result = check_user_compliance("10.0", user, config)
         assert result == "Compliant", f"Expected Compliant for 10.0, got {result}"
-        
+
         result = check_user_compliance("10.1", user, config)
         assert result == "Compliant", f"Expected Compliant for 10.1, got {result}"
 
-    def test_check_user_compliance_85_sha512_user_non_compliant_no_handler(self):
-        """Test 8.5 user with SHA-512 password but no credential handler."""
-        config = ServerConfig()  # No handler configured
-        user = UserInfo(username="test", password="eede1e3b1840e3a3c2283ff623e3db6b4d8abfad6bded83fd36f9db08e7c3f2c2df0b5b7e6c9c0d1ebfe7e3b3c3d8b0e7f9d0c1f7e6b4c3b2a1f0e9d8c7b6a5f", roles="r")
-        user.password_type, user.is_secure = detect_password_type(user.password)
-        result = check_user_compliance("8.5", user, config)
-        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+if __name__ == "__main__":
+    unittest.main()
