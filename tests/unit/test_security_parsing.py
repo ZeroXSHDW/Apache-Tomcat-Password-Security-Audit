@@ -7,6 +7,7 @@ Covers critical paths that were previously untested:
 - parse_server_xml / parse_users_xml: malformed and hostile XML inputs
 - audit_tomcat_config: end-to-end audit over a synthetic Tomcat tree
 """
+
 from __future__ import annotations
 
 import csv
@@ -16,7 +17,10 @@ import tempfile
 import unittest
 
 sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "..", "src", "unix", "Audit", "python")
+    0,
+    os.path.join(
+        os.path.dirname(__file__), "..", "..", "src", "unix", "Audit", "python"
+    ),
 )
 
 import CheckTomcatConfigUnix as audit
@@ -90,14 +94,14 @@ class TestSecureXmlParsing(unittest.TestCase):
         self.assertEqual(config.algorithm, "None")
 
     def test_users_xml_entity_declaration_rejected(self) -> None:
-        path = self._write(self.BILLION_LAUGHS.replace("<Server><Service/>", "<tomcat-users/>"))
+        path = self._write(
+            self.BILLION_LAUGHS.replace("<Server><Service/>", "<tomcat-users/>")
+        )
         self.assertEqual(audit.parse_users_xml(path), [])
 
     def test_plain_doctype_without_entities_is_accepted(self) -> None:
         path = self._write(
-            '<?xml version="1.0"?>\n'
-            "<!DOCTYPE Server>\n"
-            "<Server><Service/></Server>"
+            '<?xml version="1.0"?>\n<!DOCTYPE Server>\n<Server><Service/></Server>'
         )
         config = audit.parse_server_xml(path)
         self.assertEqual(config.credential_handler, "None")
@@ -115,7 +119,9 @@ class TestSecureXmlParsing(unittest.TestCase):
         self.assertEqual(audit.parse_users_xml(path), [])
 
     def test_missing_files_are_reported_not_fatal(self) -> None:
-        self.assertEqual(audit.parse_server_xml("/no/such/server.xml").credential_handler, "None")
+        self.assertEqual(
+            audit.parse_server_xml("/no/such/server.xml").credential_handler, "None"
+        )
         self.assertEqual(audit.parse_users_xml("/no/such/tomcat-users.xml"), [])
 
 
@@ -139,7 +145,9 @@ class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
 
     PBKDF2_PASSWORD = "4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef"
 
-    def _build_tree(self, server_xml: str, users_xml: str, home_name: str = "apache-tomcat-9.0.85") -> str:
+    def _build_tree(
+        self, server_xml: str, users_xml: str, home_name: str = "apache-tomcat-9.0.85"
+    ) -> str:
         tmp = tempfile.mkdtemp()
         self.addCleanup(_cleanup_tree, tmp)
         home = os.path.join(tmp, home_name)
@@ -183,7 +191,9 @@ class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
             '  <user username="admin" password="changeme" roles="manager-gui"/>\n'
             "</tomcat-users>"
         )
-        self.assertFalse(audit.audit_tomcat_config(self._build_tree(server_xml, users_xml)))
+        self.assertFalse(
+            audit.audit_tomcat_config(self._build_tree(server_xml, users_xml))
+        )
 
     def test_weak_iterations_is_insecure(self) -> None:
         server_xml = self.SERVER_XML_TEMPLATE.format(
@@ -194,9 +204,11 @@ class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
         )
         users_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
-            f"<tomcat-users><user username=\"admin\" password=\"{self.PBKDF2_PASSWORD}\" roles=\"manager-gui\"/></tomcat-users>"
+            f'<tomcat-users><user username="admin" password="{self.PBKDF2_PASSWORD}" roles="manager-gui"/></tomcat-users>'
         )
-        self.assertFalse(audit.audit_tomcat_config(self._build_tree(server_xml, users_xml)))
+        self.assertFalse(
+            audit.audit_tomcat_config(self._build_tree(server_xml, users_xml))
+        )
 
     def test_unknown_version_returns_false(self) -> None:
         conf = self._build_tree(

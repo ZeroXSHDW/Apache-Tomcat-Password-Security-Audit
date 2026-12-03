@@ -7,7 +7,12 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'unix', 'Audit', 'python'))
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(__file__), "..", "..", "src", "unix", "Audit", "python"
+    ),
+)
 
 from CheckTomcatConfigUnix import (
     ServerConfig,
@@ -29,7 +34,7 @@ class TestDetectTomcatVersion(unittest.TestCase):
         """Test version detection from RELEASE-NOTES file (9.0)."""
         with tempfile.TemporaryDirectory() as tmp:
             version_file = os.path.join(tmp, "RELEASE-NOTES")
-            with open(version_file, 'w') as f:
+            with open(version_file, "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
             result = detect_tomcat_version(tmp)
             assert result == "9.0", f"Expected 9.0, got {result}"
@@ -38,14 +43,14 @@ class TestDetectTomcatVersion(unittest.TestCase):
         """Test version detection from RELEASE-NOTES file (10.1)."""
         with tempfile.TemporaryDirectory() as tmp:
             version_file = os.path.join(tmp, "RELEASE-NOTES")
-            with open(version_file, 'w') as f:
+            with open(version_file, "w") as f:
                 f.write("Apache Tomcat Version 10.1.0\n")
             result = detect_tomcat_version(tmp)
             assert result == "10.1", f"Expected 10.1, got {result}"
 
     def test_version_from_directory_name_tomcat9(self):
         """Test version detection from directory name (tomcat9 without hyphen).
-        
+
         Note: The existing detection logic checks for "tomcat9" as a substring.
         Directory names like "apache-tomcat9" will match, but "apache-tomcat-9.0"
         will not (due to the hyphen).
@@ -77,7 +82,7 @@ class TestDetectTomcatVersion(unittest.TestCase):
         """Test version detection from RELEASE-NOTES file (7.0)."""
         with tempfile.TemporaryDirectory() as tmp:
             version_file = os.path.join(tmp, "RELEASE-NOTES")
-            with open(version_file, 'w') as f:
+            with open(version_file, "w") as f:
                 f.write("Apache Tomcat Version 7.0.91\n")
             result = detect_tomcat_version(tmp)
             assert result == "7.0", f"Expected 7.0, got {result}"
@@ -86,7 +91,7 @@ class TestDetectTomcatVersion(unittest.TestCase):
         """Test version detection from RELEASE-NOTES file (8.0)."""
         with tempfile.TemporaryDirectory() as tmp:
             version_file = os.path.join(tmp, "RELEASE-NOTES")
-            with open(version_file, 'w') as f:
+            with open(version_file, "w") as f:
                 f.write("Apache Tomcat Version 8.0.51\n")
             result = detect_tomcat_version(tmp)
             assert result == "8.0", f"Expected 8.0, got {result}"
@@ -120,11 +125,11 @@ class TestParseServerXml:
 
     def test_parse_no_handler(self):
         """Test parsing server.xml without CredentialHandler."""
-        xml_content = '<Server><Service/></Server>'
+        xml_content = "<Server><Service/></Server>"
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            with open(server_xml, 'w') as f:
+            with open(server_xml, "w") as f:
                 f.write(xml_content)
 
             config = parse_server_xml(server_xml)
@@ -134,16 +139,18 @@ class TestParseServerXml:
 
     def test_parse_with_md5_handler(self):
         """Test parsing server.xml with MD5 CredentialHandler."""
-        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
-                       '<Server>'
-                       '    <Service>'
-                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm"/>'
-                       '    </Service>'
-                       '</Server>')
+        xml_content = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<Server>"
+            "    <Service>"
+            '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm"/>'
+            "    </Service>"
+            "</Server>"
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            with open(server_xml, 'w') as f:
+            with open(server_xml, "w") as f:
                 f.write(xml_content)
 
             config = parse_server_xml(server_xml)
@@ -153,68 +160,83 @@ class TestParseServerXml:
 
     def test_parse_with_md5_handler_explicit(self):
         """Test parsing server.xml with explicit MD5 CredentialHandler."""
-        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
-                       '<Server>'
-                       '    <Service>'
-                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
-                       '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="MD5"/>'
-                       '        </Realm>'
-                       '    </Service>'
-                       '</Server>')
+        xml_content = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<Server>"
+            "    <Service>"
+            '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+            '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="MD5"/>'
+            "        </Realm>"
+            "    </Service>"
+            "</Server>"
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            with open(server_xml, 'w') as f:
+            with open(server_xml, "w") as f:
                 f.write(xml_content)
 
             config = parse_server_xml(server_xml)
-            assert config.credential_handler == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            assert (
+                config.credential_handler
+                == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            )
             assert config.algorithm == "MD5"
             assert config.iterations == 0
             assert config.salt_length == 0
 
     def test_parse_with_sha256_and_iterations(self):
         """Test parsing server.xml with SHA-256 and iterations."""
-        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
-                       '<Server>'
-                       '    <Service>'
-                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
-                       '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" '
-                       '                                 algorithm="SHA-256" iterations="10000" saltLength="16"/>'
-                       '        </Realm>'
-                       '    </Service>'
-                       '</Server>')
+        xml_content = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<Server>"
+            "    <Service>"
+            '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+            '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" '
+            '                                 algorithm="SHA-256" iterations="10000" saltLength="16"/>'
+            "        </Realm>"
+            "    </Service>"
+            "</Server>"
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            with open(server_xml, 'w') as f:
+            with open(server_xml, "w") as f:
                 f.write(xml_content)
 
             config = parse_server_xml(server_xml)
-            assert config.credential_handler == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            assert (
+                config.credential_handler
+                == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            )
             assert config.algorithm == "SHA-256"
             assert config.iterations == 10000
             assert config.salt_length == 16
 
     def test_parse_with_secret_key_credential_handler(self):
         """Test parsing server.xml with SecretKeyCredentialHandler."""
-        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
-                       '<Server>'
-                       '    <Service>'
-                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
-                       '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
-                       '                                 algorithm="PBKDF2WithHmacSHA512" iterations="10000" saltLength="16" keyLength="256"/>'
-                       '        </Realm>'
-                       '    </Service>'
-                       '</Server>')
+        xml_content = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<Server>"
+            "    <Service>"
+            '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+            '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
+            '                                 algorithm="PBKDF2WithHmacSHA512" iterations="10000" saltLength="16" keyLength="256"/>'
+            "        </Realm>"
+            "    </Service>"
+            "</Server>"
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            with open(server_xml, 'w') as f:
+            with open(server_xml, "w") as f:
                 f.write(xml_content)
 
             config = parse_server_xml(server_xml)
-            assert config.credential_handler == "org.apache.catalina.realm.SecretKeyCredentialHandler"
+            assert (
+                config.credential_handler
+                == "org.apache.catalina.realm.SecretKeyCredentialHandler"
+            )
             assert config.algorithm == "PBKDF2WithHmacSHA512"
             assert config.iterations == 10000
             assert config.salt_length == 16
@@ -222,23 +244,28 @@ class TestParseServerXml:
 
     def test_parse_with_secret_key_credential_handler_no_key_length(self):
         """Test parsing SecretKeyCredentialHandler without keyLength attribute."""
-        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
-                       '<Server>'
-                       '    <Service>'
-                       '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
-                       '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
-                       '                                 algorithm="PBKDF2WithHmacSHA512"/>'
-                       '        </Realm>'
-                       '    </Service>'
-                       '</Server>')
+        xml_content = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<Server>"
+            "    <Service>"
+            '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+            '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
+            '                                 algorithm="PBKDF2WithHmacSHA512"/>'
+            "        </Realm>"
+            "    </Service>"
+            "</Server>"
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            with open(server_xml, 'w') as f:
+            with open(server_xml, "w") as f:
                 f.write(xml_content)
 
             config = parse_server_xml(server_xml)
-            assert config.credential_handler == "org.apache.catalina.realm.SecretKeyCredentialHandler"
+            assert (
+                config.credential_handler
+                == "org.apache.catalina.realm.SecretKeyCredentialHandler"
+            )
             assert config.algorithm == "PBKDF2WithHmacSHA512"
             assert config.iterations == 0
             assert config.salt_length == 0
@@ -246,22 +273,27 @@ class TestParseServerXml:
 
     def test_parse_memory_realm(self):
         """Test parsing server.xml with MemoryRealm instead of UserDatabaseRealm."""
-        xml_content = ('<?xml version="1.0" encoding="UTF-8"?>'
-                       '<Server>'
-                       '    <Service>'
-                       '        <Realm className="org.apache.catalina.realm.MemoryRealm">'
-                       '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="SHA-256"/>'
-                       '        </Realm>'
-                       '    </Service>'
-                       '</Server>')
+        xml_content = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<Server>"
+            "    <Service>"
+            '        <Realm className="org.apache.catalina.realm.MemoryRealm">'
+            '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="SHA-256"/>'
+            "        </Realm>"
+            "    </Service>"
+            "</Server>"
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "server.xml")
-            with open(server_xml, 'w') as f:
+            with open(server_xml, "w") as f:
                 f.write(xml_content)
 
             config = parse_server_xml(server_xml)
-            assert config.credential_handler == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            assert (
+                config.credential_handler
+                == "org.apache.catalina.realm.MessageDigestCredentialHandler"
+            )
             assert config.algorithm == "SHA-256"
 
 
@@ -274,7 +306,7 @@ class TestParseUsersXml:
 
         with tempfile.TemporaryDirectory() as tmp:
             users_xml = os.path.join(tmp, "tomcat-users.xml")
-            with open(users_xml, 'w') as f:
+            with open(users_xml, "w") as f:
                 f.write(xml_content)
 
             users = parse_users_xml(users_xml)
@@ -290,7 +322,7 @@ class TestParseUsersXml:
 
         with tempfile.TemporaryDirectory() as tmp:
             users_xml = os.path.join(tmp, "tomcat-users.xml")
-            with open(users_xml, 'w') as f:
+            with open(users_xml, "w") as f:
                 f.write(xml_content)
 
             users = parse_users_xml(users_xml)
@@ -304,7 +336,7 @@ class TestParseUsersXml:
 
         with tempfile.TemporaryDirectory() as tmp:
             users_xml = os.path.join(tmp, "tomcat-users.xml")
-            with open(users_xml, 'w') as f:
+            with open(users_xml, "w") as f:
                 f.write(xml_content)
 
             users = parse_users_xml(users_xml)
@@ -323,7 +355,7 @@ class TestCheckConfigCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("7.0", config, user)
@@ -342,7 +374,7 @@ class TestCheckConfigCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.0", config, user)
@@ -361,7 +393,7 @@ class TestCheckConfigCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.0", config, user)
@@ -373,7 +405,7 @@ class TestCheckConfigCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.5", config, user)
@@ -385,7 +417,7 @@ class TestCheckConfigCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-512",
             iterations=100,  # Too low
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.0", config, user)
@@ -397,7 +429,7 @@ class TestCheckConfigCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-512",
             iterations=10000,
-            salt_length=4  # Too low
+            salt_length=4,  # Too low
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.0", config, user)
@@ -409,7 +441,7 @@ class TestCheckConfigCompliance:
             credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
             algorithm="PBKDF2WithHmacSHA512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("9.0", config, user)
@@ -421,7 +453,7 @@ class TestCheckConfigCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("9.0", config, user)
@@ -437,9 +469,13 @@ class TestCheckUserCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
-        user = UserInfo(username="test", password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774", roles="r")
+        user = UserInfo(
+            username="test",
+            password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774",
+            roles="r",
+        )
         # Set password_type via detect_password_type (as parse_users_xml does)
         user.password_type, user.is_secure = detect_password_type(user.password)
         result = check_user_compliance("7.0", user, config)
@@ -451,9 +487,11 @@ class TestCheckUserCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
-        user = UserInfo(username="test", password="5ebe2294ecd0e0f08eab7690d2a6ee69", roles="r")
+        user = UserInfo(
+            username="test", password="5ebe2294ecd0e0f08eab7690d2a6ee69", roles="r"
+        )
         user.password_type, user.is_secure = detect_password_type(user.password)
         result = check_user_compliance("7.0", user, config)
         assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
@@ -464,9 +502,13 @@ class TestCheckUserCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
-        user = UserInfo(username="test", password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774", roles="r")
+        user = UserInfo(
+            username="test",
+            password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774",
+            roles="r",
+        )
         user.password_type, user.is_secure = detect_password_type(user.password)
         result = check_user_compliance("8.0", user, config)
         assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
@@ -477,9 +519,13 @@ class TestCheckUserCompliance:
             credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
             algorithm="PBKDF2WithHmacSHA512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
-        user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="r")
+        user = UserInfo(
+            username="test",
+            password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef",
+            roles="r",
+        )
         user.password_type, user.is_secure = detect_password_type(user.password)
         result = check_user_compliance("9.0", user, config)
         assert result == "Compliant", f"Expected Compliant, got {result}"
@@ -490,9 +536,13 @@ class TestCheckUserCompliance:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
-        user = UserInfo(username="test", password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774", roles="r")
+        user = UserInfo(
+            username="test",
+            password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774",
+            roles="r",
+        )
         user.password_type, user.is_secure = detect_password_type(user.password)
         result = check_user_compliance("9.0", user, config)
         assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
@@ -515,7 +565,9 @@ class TestDetectPasswordType:
 
     def test_salted_pbkdf2(self):
         """Test Salted_PBKDF2 detection."""
-        type_, secure = detect_password_type("4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef")
+        type_, secure = detect_password_type(
+            "4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef"
+        )
         assert type_ == "Salted_PBKDF2"
         assert secure is True
 
@@ -534,9 +586,9 @@ class TestFindTomcatConfig:
         with tempfile.TemporaryDirectory() as tmp:
             conf = os.path.join(tmp, "conf")
             os.makedirs(conf)
-            with open(os.path.join(conf, "server.xml"), 'w') as f:
+            with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><Server/><Service/>')
-            with open(os.path.join(conf, "tomcat-users.xml"), 'w') as f:
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><tomcat-users/>')
 
             result = find_tomcat_config(custom_path=conf)
@@ -547,7 +599,7 @@ class TestFindTomcatConfig:
         with tempfile.TemporaryDirectory() as tmp:
             conf = os.path.join(tmp, "conf")
             os.makedirs(conf)
-            with open(os.path.join(conf, "server.xml"), 'w') as f:
+            with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><Server/><Service/>')
             # Missing tomcat-users.xml
 
@@ -559,7 +611,7 @@ class TestFindTomcatConfig:
         with tempfile.TemporaryDirectory() as tmp:
             conf = os.path.join(tmp, "conf")
             os.makedirs(conf)
-            with open(os.path.join(conf, "tomcat-users.xml"), 'w') as f:
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><tomcat-users/>')
             # Missing server.xml
 
@@ -570,7 +622,7 @@ class TestFindTomcatConfig:
         """Test custom path pointing to a file (not a directory)."""
         with tempfile.TemporaryDirectory() as tmp:
             file_path = os.path.join(tmp, "not_a_dir")
-            with open(file_path, 'w') as f:
+            with open(file_path, "w") as f:
                 f.write("some content")
 
             result = find_tomcat_config(custom_path=file_path)
@@ -591,12 +643,13 @@ class TestWriteCsvLog:
             log_file = os.path.join(tmp, "test.csv")
             # Temporarily replace LOG_FILE
             import CheckTomcatConfigUnix
+
             original_log_file = CheckTomcatConfigUnix.LOG_FILE
             CheckTomcatConfigUnix.LOG_FILE = log_file
             try:
                 CheckTomcatConfigUnix.write_csv_log("Test message")
                 assert os.path.exists(log_file)
-                with open(log_file, 'r') as f:
+                with open(log_file) as f:
                     content = f.read()
                 assert "Timestamp,Message" in content
                 assert "Test message" in content
@@ -608,17 +661,18 @@ class TestWriteCsvLog:
         with tempfile.TemporaryDirectory() as tmp:
             log_file = os.path.join(tmp, "test.csv")
             # Create file with header
-            with open(log_file, 'w') as f:
+            with open(log_file, "w") as f:
                 f.write("Timestamp,Message\n")
             import CheckTomcatConfigUnix
+
             original_log_file = CheckTomcatConfigUnix.LOG_FILE
             CheckTomcatConfigUnix.LOG_FILE = log_file
             try:
                 CheckTomcatConfigUnix.write_csv_log("First message")
                 CheckTomcatConfigUnix.write_csv_log("Second message")
-                with open(log_file, 'r') as f:
+                with open(log_file) as f:
                     content = f.read()
-                lines = content.strip().split('\n')
+                lines = content.strip().split("\n")
                 assert len(lines) == 3  # header + 2 messages
                 assert "First message" in content
                 assert "Second message" in content
@@ -630,13 +684,14 @@ class TestWriteCsvLog:
         with tempfile.TemporaryDirectory() as tmp:
             log_file = os.path.join(tmp, "test.csv")
             # Create empty file
-            open(log_file, 'w').close()
+            open(log_file, "w").close()
             import CheckTomcatConfigUnix
+
             original_log_file = CheckTomcatConfigUnix.LOG_FILE
             CheckTomcatConfigUnix.LOG_FILE = log_file
             try:
                 CheckTomcatConfigUnix.write_csv_log("Test message")
-                with open(log_file, 'r') as f:
+                with open(log_file) as f:
                     content = f.read()
                 assert "Timestamp,Message" in content
                 assert "Test message" in content
@@ -648,11 +703,12 @@ class TestWriteCsvLog:
         with tempfile.TemporaryDirectory() as tmp:
             log_file = os.path.join(tmp, "test.csv")
             import CheckTomcatConfigUnix
+
             original_log_file = CheckTomcatConfigUnix.LOG_FILE
             CheckTomcatConfigUnix.LOG_FILE = log_file
             try:
                 CheckTomcatConfigUnix.write_csv_log('Message with "quotes"')
-                with open(log_file, 'r') as f:
+                with open(log_file) as f:
                     content = f.read()
                 # Quotes should be doubled for CSV
                 assert '""quotes""' in content
@@ -669,7 +725,7 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.5", config, user)
@@ -681,7 +737,7 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("8.5", config, user)
@@ -693,7 +749,7 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
             algorithm="PBKDF2WithHmacSHA512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("10.0", config, user)
@@ -705,7 +761,7 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
             algorithm="PBKDF2WithHmacSHA512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("10.1", config, user)
@@ -717,14 +773,18 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
             algorithm="PBKDF2WithHmacSHA512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
-        user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="r")
+        user = UserInfo(
+            username="test",
+            password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef",
+            roles="r",
+        )
         user.password_type, user.is_secure = detect_password_type(user.password)
-        
+
         result = check_user_compliance("10.0", user, config)
         assert result == "Compliant", f"Expected Compliant for 10.0, got {result}"
-        
+
         result = check_user_compliance("10.1", user, config)
         assert result == "Compliant", f"Expected Compliant for 10.1, got {result}"
 
@@ -734,9 +794,13 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
-        user = UserInfo(username="test", password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774", roles="r")
+        user = UserInfo(
+            username="test",
+            password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774",
+            roles="r",
+        )
         user.password_type, user.is_secure = detect_password_type(user.password)
         result = check_user_compliance("10.0", user, config)
         assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
@@ -747,9 +811,13 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-512",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
-        user = UserInfo(username="test", password="eede1e3b1840e3a3c2283ff623e3db6b4d8abfad6bded83fd36f9db08e7c3f2c2df0b5b7e6c9c0d1ebfe7e3b3c3d8b0e7f9d0c1f7e6b4c3b2a1f0e9d8c7b6a5f", roles="r")
+        user = UserInfo(
+            username="test",
+            password="eede1e3b1840e3a3c2283ff623e3db6b4d8abfad6bded83fd36f9db08e7c3f2c2df0b5b7e6c9c0d1ebfe7e3b3c3d8b0e7f9d0c1f7e6b4c3b2a1f0e9d8c7b6a5f",
+            roles="r",
+        )
         user.password_type, user.is_secure = detect_password_type(user.password)
         result = check_user_compliance("8.5", user, config)
         assert result == "Compliant", f"Expected Compliant, got {result}"
@@ -757,7 +825,11 @@ class TestAdditionalComplianceScenarios:
     def test_85_sha512_user_non_compliant_no_handler(self):
         """Test 8.5 user with SHA-512 password but no credential handler."""
         config = ServerConfig()  # No handler configured
-        user = UserInfo(username="test", password="eede1e3b1840e3a3c2283ff623e3db6b4d8abfad6bded83fd36f9db08e7c3f2c2df0b5b7e6c9c0d1ebfe7e3b3c3d8b0e7f9d0c1f7e6b4c3b2a1f0e9d8c7b6a5f", roles="r")
+        user = UserInfo(
+            username="test",
+            password="eede1e3b1840e3a3c2283ff623e3db6b4d8abfad6bded83fd36f9db08e7c3f2c2df0b5b7e6c9c0d1ebfe7e3b3c3d8b0e7f9d0c1f7e6b4c3b2a1f0e9d8c7b6a5f",
+            roles="r",
+        )
         user.password_type, user.is_secure = detect_password_type(user.password)
         result = check_user_compliance("8.5", user, config)
         assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
@@ -768,7 +840,7 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("11.0", config, user)
@@ -780,7 +852,7 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=100,  # Too low
-            salt_length=16
+            salt_length=16,
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("7.0", config, user)
@@ -792,7 +864,7 @@ class TestAdditionalComplianceScenarios:
             credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
             algorithm="SHA-256",
             iterations=10000,
-            salt_length=4  # Too low
+            salt_length=4,  # Too low
         )
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("7.0", config, user)

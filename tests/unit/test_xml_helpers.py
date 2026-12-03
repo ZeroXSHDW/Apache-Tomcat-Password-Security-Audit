@@ -3,6 +3,7 @@
 These do not require a Tomcat install. The full lab harness in
 `tests/Audit/unix/test_config_unix.py` still needs a real Tomcat tree.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -25,7 +26,9 @@ def _load_module(home: Path):
         stack.enter_context(mock.patch.dict(os.environ, {"HOME": str(home)}))
         # Re-bind expanduser target used at module import for the log path.
         stack.enter_context(
-            mock.patch("os.path.expanduser", side_effect=lambda p: str(home / p.lstrip("~/")))
+            mock.patch(
+                "os.path.expanduser", side_effect=lambda p: str(home / p.lstrip("~/"))
+            )
         )
         spec.loader.exec_module(module)
     return module
@@ -46,8 +49,7 @@ class TestXmlHelpers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "server.xml"
             path.write_text(
-                '<?xml version="1.0" encoding="UTF-8"?>\n'
-                "<Server><Service/></Server>\n",
+                '<?xml version="1.0" encoding="UTF-8"?>\n<Server><Service/></Server>\n',
                 encoding="utf-8",
             )
             self.assertTrue(self.mod.validate_xml_structure(str(path)))
@@ -77,7 +79,9 @@ class TestXmlHelpers(unittest.TestCase):
             user.set("password", "hashedvalue")
             self.assertTrue(self.mod.secure_write_xml(str(path), tree))
             again = self.mod.secure_parse_xml(str(path))
-            self.assertEqual(again.getroot().find(".//user").get("password"), "hashedvalue")
+            self.assertEqual(
+                again.getroot().find(".//user").get("password"), "hashedvalue"
+            )
 
 
 if __name__ == "__main__":

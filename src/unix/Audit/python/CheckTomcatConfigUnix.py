@@ -11,6 +11,7 @@ cross-platform compatibility.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import os
 import re
@@ -26,10 +27,8 @@ logger = logging.getLogger(__name__)
 if not logger.handlers:
     logging.basicConfig(
         level=logging.INFO,
-        format='%(asctime)s - %(levelname)s - %(message)s',
-        handlers=[
-            logging.StreamHandler(sys.stdout)
-        ]
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        handlers=[logging.StreamHandler(sys.stdout)],
     )
 
 # Constants
@@ -45,7 +44,7 @@ SECRET_KEY_HANDLER = "org.apache.catalina.realm.SecretKeyCredentialHandler"
 
 # Tomcat version-specific compliance requirements
 # secure_algorithm: Whether the default algorithm for this version meets security requirements
-VERSION_COMPLIANCE = {
+VERSION_COMPLIANCE: dict[str, dict[str, str | int]] = {
     "7.0": {
         "credential_handler": MESSAGE_DIGEST_HANDLER,
         "algorithm": "SHA-256",
@@ -117,6 +116,7 @@ _SEARCH_ROOTS = ["/opt", "/usr/local", "/usr/share", "/var/lib", "/srv", "/etc"]
 @dataclass
 class ServerConfig:
     """Server.xml configuration details."""
+
     credential_handler: str = "None"
     algorithm: str = "None"
     iterations: int = 0
@@ -127,6 +127,7 @@ class ServerConfig:
 @dataclass
 class UserInfo:
     """User information from tomcat-users.xml."""
+
     username: str
     password: str
     roles: str
@@ -142,10 +143,10 @@ def detect_tomcat_version(tomcat_home: str) -> str | None:
 
     # Method 1: Check RELEASE-NOTES
     if os.path.exists(version_file):
-        with open(version_file, 'r', encoding='utf-8', errors='ignore') as f:
+        with open(version_file, encoding="utf-8", errors="ignore") as f:
             for line in f:
                 if "Apache Tomcat Version" in line:
-                    match = re.search(r'Apache Tomcat Version\s+(\d+\.\d+\.\d+)', line)
+                    match = re.search(r"Apache Tomcat Version\s+(\d+\.\d+\.\d+)", line)
                     if match:
                         return map_full_version(match.group(1))
 
@@ -164,12 +165,17 @@ def detect_tomcat_version(tomcat_home: str) -> str | None:
     if os.path.exists(catalina_jar):
         try:
             result = subprocess.run(
-                ['unzip', '-p', catalina_jar, 'META-INF/MANIFEST.MF'],
-                capture_output=True, text=True, timeout=10, check=False
+                ["unzip", "-p", catalina_jar, "META-INF/MANIFEST.MF"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
             )
-            for line in result.stdout.split('\n'):
-                if 'Implementation-Version' in line:
-                    match = re.search(r'Implementation-Version:\s*(\d+\.\d+\.\d+)', line)
+            for line in result.stdout.split("\n"):
+                if "Implementation-Version" in line:
+                    match = re.search(
+                        r"Implementation-Version:\s*(\d+\.\d+\.\d+)", line
+                    )
                     if match:
                         return map_full_version(match.group(1))
         except (OSError, subprocess.SubprocessError) as e:
@@ -180,7 +186,7 @@ def detect_tomcat_version(tomcat_home: str) -> str | None:
 
 def detect_password_type(password: str) -> tuple[str, bool]:
     """Detect the password type and whether it's secure.
-    
+
     Tomcat supports the following password formats in tomcat-users.xml:
     - Plaintext: readable passwords (insecure)
     - Hashed_MD5: 32-char hex (insecure - MD5)
@@ -189,25 +195,25 @@ def detect_password_type(password: str) -> tuple[str, bool]:
     - Hashed_SHA512: 128-char hex (secure for 8.x+, insecure for 9.x+)
     - Salted_MD5: 32-char hash + ':' + salt (insecure - MD5)
     - Salted_PBKDF2: hash + ':' + salt, where hash >= 32 chars and salt >= 16 chars
-    
+
     Returns:
         Tuple of (password_type, is_secure)
     """
     if not password:
         return "Plaintext", False
-    
+
     # Check if password contains non-hex, non-colon characters → Plaintext
-    if not re.match(r'^[0-9a-fA-F:]+$', password):
+    if not re.match(r"^[0-9a-fA-F:]+$", password):
         return "Plaintext", False
-    
+
     # Check for salted hash pattern: hex:hex (e.g., Salted_MD5, Salted_PBKDF2)
-    if ':' in password:
-        parts = password.split(':')
+    if ":" in password:
+        parts = password.split(":")
         hash_part = parts[0]
         salt_part = parts[1] if len(parts) > 1 else ""
         hash_length = len(hash_part)
         salt_length = len(salt_part)
-        
+
         if hash_length == 32:
             # Salted MD5 format (hash:salt) - 32-char hex hash
             # Empty salt still counts as Salted_MD5
@@ -222,21 +228,21 @@ def detect_password_type(password: str) -> tuple[str, bool]:
                 return "Salted_PBKDF2", False
         # hash_length < 32 with colon - not a recognized salted format
         return "Plaintext", False
-    
+
     # No colon: check for known hash lengths
     length = len(password)
-    if length == 32 and re.match(r'^[0-9a-fA-F]{32}$', password):
+    if length == 32 and re.match(r"^[0-9a-fA-F]{32}$", password):
         return "Hashed_MD5", False
-    elif length == 40 and re.match(r'^[0-9a-fA-F]{40}$', password):
+    elif length == 40 and re.match(r"^[0-9a-fA-F]{40}$", password):
         return "Hashed_SHA1", False
-    elif length == 64 and re.match(r'^[0-9a-fA-F]{64}$', password):
+    elif length == 64 and re.match(r"^[0-9a-fA-F]{64}$", password):
         # 64-char hex string stored as password - NOT secure without salt
         # Users could have password = "94f9b6c8..." which is just stored as-is
         return "Hashed_SHA256", False
-    elif length == 128 and re.match(r'^[0-9a-fA-F]{128}$', password):
+    elif length == 128 and re.match(r"^[0-9a-fA-F]{128}$", password):
         # 128-char hex string stored as password - NOT secure without salt
         return "Hashed_SHA512", False
-    
+
     # Not a recognized hash format → Plaintext
     return "Plaintext", False
 
@@ -265,6 +271,15 @@ def _parse_xml_file(path: str) -> ET.ElementTree:
     expat parser whose ``EntityDeclHandler`` raises on any entity declaration,
     then parsed into an ElementTree. This hardens the audit against crafted
     config files without adding a third-party dependency.
+
+    Args:
+        path: Path to the XML file to parse.
+
+    Returns:
+        ElementTree object if successful.
+
+    Raises:
+        ET.ParseError: If the XML is malformed or contains entity declarations.
     """
     with open(path, "rb") as f:
         data = f.read()
@@ -282,11 +297,18 @@ def _parse_xml_file(path: str) -> ET.ElementTree:
         # failures through a single exception type.
         raise ET.ParseError(f"Malformed XML in {path}: {exc}") from exc
 
-    return ET.parse(path)
+    return ET.parse(path)  # type: ignore[return-value]
 
 
 def parse_server_xml(server_xml_path: str) -> ServerConfig:
-    """Parse server.xml and extract CredentialHandler configuration."""
+    """Parse server.xml and extract CredentialHandler configuration.
+
+    Args:
+        server_xml_path: Path to the server.xml file.
+
+    Returns:
+        ServerConfig object with parsed configuration values.
+    """
     config = ServerConfig()
 
     if not os.path.exists(server_xml_path):
@@ -296,6 +318,7 @@ def parse_server_xml(server_xml_path: str) -> ServerConfig:
     try:
         tree = _parse_xml_file(server_xml_path)
         root = tree.getroot()
+        assert root is not None  # getroot() returns None only for malformed XML
 
         # Find Realm element
         realm = root.find(f".//Realm[@className='{USER_DATABASE_REALM}']")
@@ -326,7 +349,14 @@ def parse_server_xml(server_xml_path: str) -> ServerConfig:
 
 
 def parse_users_xml(users_xml_path: str) -> list[UserInfo]:
-    """Parse tomcat-users.xml and extract user information."""
+    """Parse tomcat-users.xml and extract user information.
+
+    Args:
+        users_xml_path: Path to the tomcat-users.xml file.
+
+    Returns:
+        List of UserInfo objects for each user found. Empty list on errors.
+    """
     users: list[UserInfo] = []
 
     if not os.path.exists(users_xml_path):
@@ -336,17 +366,14 @@ def parse_users_xml(users_xml_path: str) -> list[UserInfo]:
     try:
         tree = _parse_xml_file(users_xml_path)
         root = tree.getroot()
+        assert root is not None  # getroot() returns None only for malformed XML
 
         for user_elem in root.findall(".//user"):
             username = user_elem.get("username", "")
             password = user_elem.get("password", "")
             roles = user_elem.get("roles", "")
 
-            user = UserInfo(
-                username=username,
-                password=password,
-                roles=roles
-            )
+            user = UserInfo(username=username, password=password, roles=roles)
 
             # Detect password type
             user.password_type, user.is_secure = detect_password_type(password)
@@ -360,11 +387,19 @@ def parse_users_xml(users_xml_path: str) -> list[UserInfo]:
 
 
 def check_config_compliance(
-    tomcat_version: str,
-    config: ServerConfig,
-    user: UserInfo
+    tomcat_version: str, config: ServerConfig, user: UserInfo
 ) -> str:
-    """Check if configuration is compliant for the given Tomcat version."""
+    """Check if configuration is compliant for the given Tomcat version.
+
+    Args:
+        tomcat_version: Tomcat version family (e.g., "9.0", "10.1").
+        config: ServerConfig object with credential handler settings.
+        user: UserInfo object for user password analysis.
+
+    Returns:
+        "Compliant" if the configuration meets security requirements,
+        "Non-compliant" otherwise.
+    """
     if tomcat_version not in VERSION_COMPLIANCE:
         return "Non-compliant"
 
@@ -391,22 +426,29 @@ def check_config_compliance(
         return "Non-compliant"
 
     # Check iterations
-    if config.iterations < requirements["iterations"]:
+    if config.iterations < int(requirements["iterations"]):
         return "Non-compliant"
 
     # Check salt length
-    if config.salt_length < requirements["salt_length"]:
+    if config.salt_length < int(requirements["salt_length"]):
         return "Non-compliant"
-
     return "Compliant"
 
 
 def check_user_compliance(
-    tomcat_version: str,
-    user: UserInfo,
-    config: ServerConfig
+    tomcat_version: str, user: UserInfo, config: ServerConfig
 ) -> str:
-    """Check if a user's password is compliant for the given Tomcat version."""
+    """Check if a user's password is compliant for the given Tomcat version.
+
+    Args:
+        tomcat_version: Tomcat version family (e.g., "9.0", "10.1").
+        user: UserInfo object containing password information.
+        config: ServerConfig object with credential handler settings.
+
+    Returns:
+        "Compliant" if the password meets security requirements,
+        "Non-compliant" otherwise.
+    """
     if tomcat_version not in VERSION_COMPLIANCE:
         return "Non-compliant"
 
@@ -426,9 +468,11 @@ def check_user_compliance(
             # Check credential handler first - no handler means non-compliant
             if config.credential_handler in ("None", "Unknown"):
                 return "Non-compliant"
-            if (config.algorithm == "SHA-512" and
-                    config.iterations >= RECOMMENDED_ITERATIONS and
-                    config.salt_length >= RECOMMENDED_SALT_LENGTH):
+            if (
+                config.algorithm == "SHA-512"
+                and config.iterations >= RECOMMENDED_ITERATIONS
+                and config.salt_length >= RECOMMENDED_SALT_LENGTH
+            ):
                 return "Compliant"
         return "Non-compliant"
 
@@ -441,16 +485,20 @@ def check_user_compliance(
                 return "Non-compliant"
             # 8.x requires SHA-512 (matches check_config_compliance); SHA-256
             # is only accepted on 7.0.
-            if (config.algorithm == "SHA-512" and
-                    config.iterations >= RECOMMENDED_ITERATIONS and
-                    config.salt_length >= RECOMMENDED_SALT_LENGTH):
+            if (
+                config.algorithm == "SHA-512"
+                and config.iterations >= RECOMMENDED_ITERATIONS
+                and config.salt_length >= RECOMMENDED_SALT_LENGTH
+            ):
                 return "Compliant"
         else:
             # 9.0+ requires SecretKeyCredentialHandler with PBKDF2WithHmacSHA512
-            if (config.credential_handler == SECRET_KEY_HANDLER and
-                    config.algorithm == "PBKDF2WithHmacSHA512" and
-                    config.iterations >= RECOMMENDED_ITERATIONS and
-                    config.salt_length >= RECOMMENDED_SALT_LENGTH):
+            if (
+                config.credential_handler == SECRET_KEY_HANDLER
+                and config.algorithm == "PBKDF2WithHmacSHA512"
+                and config.iterations >= RECOMMENDED_ITERATIONS
+                and config.salt_length >= RECOMMENDED_SALT_LENGTH
+            ):
                 return "Compliant"
         return "Non-compliant"
 
@@ -458,23 +506,33 @@ def check_user_compliance(
 
 
 def find_tomcat_config(custom_path: str | None = None) -> str | None:
-    """Find Tomcat configuration directory."""
+    """Find Tomcat configuration directory.
+
+    Args:
+        custom_path: Optional custom path to search for Tomcat config.
+
+    Returns:
+        Path to the Tomcat configuration directory if found, None otherwise.
+    """
     if custom_path:
-        if os.path.isdir(custom_path) and \
-           os.path.exists(os.path.join(custom_path, "server.xml")) and \
-           os.path.exists(os.path.join(custom_path, "tomcat-users.xml")):
+        if (
+            os.path.isdir(custom_path)
+            and os.path.exists(os.path.join(custom_path, "server.xml"))
+            and os.path.exists(os.path.join(custom_path, "tomcat-users.xml"))
+        ):
             return custom_path
         return None
-    
+
     # Check environment variables
     for env_var in ["CATALINA_BASE", "CATALINA_HOME"]:
         catalina = os.environ.get(env_var)
         if catalina:
             conf_path = os.path.join(catalina, "conf")
-            if os.path.exists(os.path.join(conf_path, "server.xml")) and \
-               os.path.exists(os.path.join(conf_path, "tomcat-users.xml")):
+            if os.path.exists(os.path.join(conf_path, "server.xml")) and os.path.exists(
+                os.path.join(conf_path, "tomcat-users.xml")
+            ):
                 return conf_path
-    
+
     # Check common paths
     common_paths = [
         "/opt/tomcat/conf",
@@ -495,8 +553,9 @@ def find_tomcat_config(custom_path: str | None = None) -> str | None:
     ]
 
     for path in common_paths:
-        if os.path.exists(os.path.join(path, "server.xml")) and \
-           os.path.exists(os.path.join(path, "tomcat-users.xml")):
+        if os.path.exists(os.path.join(path, "server.xml")) and os.path.exists(
+            os.path.join(path, "tomcat-users.xml")
+        ):
             return path
 
     # Fallback: search common install roots for a conf/server.xml.
@@ -530,22 +589,24 @@ def _open_log_file() -> int | None:
     except OSError as exc:
         logger.warning(f"Cannot open log file {LOG_FILE} securely: {exc}")
         return None
-    try:
+    with contextlib.suppress(OSError):
         os.fchmod(fd, 0o600)
-    except OSError:
-        pass
     return fd
 
 
 def write_csv_log(message: str) -> None:
-    """Write a message to the CSV log file."""
-    timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    """Write a message to the CSV log file securely.
+
+    Args:
+        message: The message to write to the log.
+    """
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     fd = _open_log_file()
     if fd is None:
         return
 
-    with os.fdopen(fd, 'a', encoding='utf-8') as f:
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
         # Create header if the file is empty (new or truncated)
         try:
             if f.tell() == 0:
@@ -559,7 +620,14 @@ def write_csv_log(message: str) -> None:
 
 
 def audit_tomcat_config(tomcat_conf_path: str) -> bool:
-    """Main audit function."""
+    """Run a security audit on Tomcat configuration.
+
+    Args:
+        tomcat_conf_path: Path to the Tomcat configuration directory.
+
+    Returns:
+        True if the configuration is secure, False otherwise.
+    """
     tomcat_home = os.path.dirname(tomcat_conf_path)
 
     # Detect Tomcat version
@@ -602,13 +670,17 @@ def audit_tomcat_config(tomcat_conf_path: str) -> bool:
         all_compliant = True
         for user in users:
             user.compliance_status = check_user_compliance(tomcat_version, user, config)
-            logger.info(f"  {user.username} | {user.password_type} | {user.compliance_status}")
+            logger.info(
+                f"  {user.username} | {user.password_type} | {user.compliance_status}"
+            )
 
             if user.compliance_status != "Compliant":
                 all_compliant = False
 
     # Overall status
-    overall_status = "Secure" if all_compliant and server_compliant == "Compliant" else "Insecure"
+    overall_status = (
+        "Secure" if all_compliant and server_compliant == "Compliant" else "Insecure"
+    )
     logger.info("===========================")
     logger.info(f"Overall Status: {overall_status}")
     logger.info("Audit completed")
@@ -628,9 +700,10 @@ def main() -> None:
         description="Audit Apache Tomcat configuration for security compliance"
     )
     parser.add_argument(
-        "-p", "--path",
+        "-p",
+        "--path",
         help="Custom Tomcat configuration path (conf directory)",
-        default=None
+        default=None,
     )
 
     args = parser.parse_args()
@@ -644,7 +717,9 @@ def main() -> None:
     conf_path = find_tomcat_config(args.path)
     if not conf_path:
         logger.error("Could not locate Tomcat configuration directory.")
-        logger.error("Ensure Tomcat is installed and server.xml/tomcat-users.xml exist.")
+        logger.error(
+            "Ensure Tomcat is installed and server.xml/tomcat-users.xml exist."
+        )
         sys.exit(1)
 
     logger.info(f"Config Path: {conf_path}")

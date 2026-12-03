@@ -3,13 +3,19 @@
 Tests the detect_password_type function from CheckTomcatConfigUnix.py
 using the actual Python implementation, not a duplicated copy.
 """
+
 from __future__ import annotations
 
 import os
 import sys
 
 # Import the actual detect_password_type from the source module
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'unix', 'Audit', 'python'))
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(__file__), "..", "..", "src", "unix", "Audit", "python"
+    ),
+)
 from CheckTomcatConfigUnix import detect_password_type
 
 
@@ -47,7 +53,9 @@ class TestPasswordDetection:
 
     def test_hashed_sha256_64hex(self):
         """64-char hex hash → Hashed_SHA256 (NOT secure without salt)."""
-        type_, secure = detect_password_type("94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774")
+        type_, secure = detect_password_type(
+            "94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774"
+        )
         assert type_ == "Hashed_SHA256", f"Expected Hashed_SHA256, got {type_}"
         # SHA256 without salt is NOT secure - it's just a hex string stored as password
         assert secure is False
@@ -63,13 +71,17 @@ class TestPasswordDetection:
 
     def test_salted_md5_32hex_colon_16hex(self):
         """Salted MD5: 32-char hash + colon + 16-char salt."""
-        type_, secure = detect_password_type("8208b5051cdd2b35cfba7f0b70b57e7f:1234567890abcdef")
+        type_, secure = detect_password_type(
+            "8208b5051cdd2b35cfba7f0b70b57e7f:1234567890abcdef"
+        )
         assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
         assert secure is False
 
     def test_salted_pbkdf2_33hex_colon_longersalt(self):
         """Salted PBKDF2: 33-char hash + colon + salt (hash > 32)."""
-        type_, secure = detect_password_type("4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef")
+        type_, secure = detect_password_type(
+            "4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef"
+        )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is True
 
@@ -92,14 +104,18 @@ class TestPasswordDetection:
     def test_salted_md5_with_different_salt_lengths(self):
         """Salted MD5 with 32-char hash + colon + salt."""
         # 32-char hash with 16-char salt → Salted_MD5
-        type_, secure = detect_password_type("a1b2c3d4e5f678901234a5b6c7d8e9f0:c3d4e5f6")
+        type_, secure = detect_password_type(
+            "a1b2c3d4e5f678901234a5b6c7d8e9f0:c3d4e5f6"
+        )
         assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
         assert secure is False
         # 16-char hash with colon → falls to Plaintext (too short)
         type_, secure = detect_password_type("a1b2c3d4e5f6:c3d4e5f6")
         assert type_ == "Plaintext", f"Expected Plaintext, got {type_}"
         # 32-char hash with longer salt → still Salted_MD5 (hash length decides)
-        type_, secure = detect_password_type("a1b2c3d4e5f678901234a5b6c7d8e9f0:c3d4e5f60000abc")
+        type_, secure = detect_password_type(
+            "a1b2c3d4e5f678901234a5b6c7d8e9f0:c3d4e5f60000abc"
+        )
         assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
         assert secure is False
 
@@ -113,7 +129,9 @@ class TestPasswordDetection:
     def test_salted_sha512_format(self):
         """Salted SHA512 format: 64-char hash + colon + salt."""
         # 64-char hash + salt → Salted_PBKDF2 format (detected as secure)
-        type_, secure = detect_password_type("94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcdef")
+        type_, secure = detect_password_type(
+            "94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcdef"
+        )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is True
 
@@ -137,7 +155,9 @@ class TestPasswordDetection:
 
     def test_uppercase_hex(self):
         """Uppercase hex characters should be recognized (NOT secure without salt)."""
-        type_, secure = detect_password_type("94F9B6C88F1B2B3B3363B7F4174480C1B3913B8200CB0A50F2974F2BC90BC774")
+        type_, secure = detect_password_type(
+            "94F9B6C88F1B2B3B3363B7F4174480C1B3913B8200CB0A50F2974F2BC90BC774"
+        )
         assert type_ == "Hashed_SHA256", f"Expected Hashed_SHA256, got {type_}"
         # Uppercase hex SHA256 without salt is NOT secure - it's just a hex string stored as password
         assert secure is False
@@ -145,7 +165,9 @@ class TestPasswordDetection:
     def test_40_char_hash_with_salt(self):
         """40-char hash (like SHA1) + salt should be detected as Salted_PBKDF2."""
         # Note: Since hash_length >= 32, it falls into Salted_PBKDF2 category
-        type_, secure = detect_password_type("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6:1234567890abcdef")
+        type_, secure = detect_password_type(
+            "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6:1234567890abcdef"
+        )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is True
 
@@ -187,7 +209,9 @@ class TestPasswordDetection:
 
     def test_mixed_case_hex_no_colon(self):
         """Mixed case hex without colon → Hashed_SHA256."""
-        type_, _secure = detect_password_type("94F9b6c88f1b2b3b3363b7f4174480C1b3913b8200Cb0a50f2974F2bc90bc774")
+        type_, _secure = detect_password_type(
+            "94F9b6c88f1b2b3b3363b7f4174480C1b3913b8200Cb0a50f2974F2bc90bc774"
+        )
         assert type_ == "Hashed_SHA256"
 
     def test_hex_with_colon_non_hex_hash(self):
@@ -225,18 +249,24 @@ class TestPasswordDetection:
 
     def test_40_char_hash_colon_16_salt_secure(self):
         """40-char hash + colon + 16-char salt → Salted_PBKDF2 (secure)."""
-        type_, secure = detect_password_type("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6:1234567890abcdef")
+        type_, secure = detect_password_type(
+            "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6:1234567890abcdef"
+        )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is True
 
     def test_64_char_hash_colon_15_salt_not_secure(self):
         """64-char hash + colon + 15-char salt → Salted_PBKDF2 (not secure)."""
-        type_, secure = detect_password_type("94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcde")
+        type_, secure = detect_password_type(
+            "94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcde"
+        )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is False
 
     def test_64_char_hash_colon_16_salt_secure(self):
         """64-char hash + colon + 16-char salt → Salted_PBKDF2 (secure)."""
-        type_, secure = detect_password_type("94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcdef")
+        type_, secure = detect_password_type(
+            "94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcdef"
+        )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is True

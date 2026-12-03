@@ -1,0 +1,88 @@
+[project]
+name = "tomcat-password-security-audit"
+version = "1.0.0"
+description = "Apache Tomcat Password Security Auditor Tool for NIST 800-53 IA-5 and CIS Tomcat Benchmark compliance"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+authors = [
+    {name = "ZeroDev LLC", email = "support@zerodevllc.com"}
+]
+keywords = ["tomcat", "security", "audit", "nist", "cis", "compliance"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: System :: Systems Administration",
+]
+
+[project.urls]
+Homepage = "https://ZeroDevLLC.com"
+Repository = "https://github.com/ZeroXSHDW/Apache-Tomcat-Password-Security-Audit"
+Documentation = "https://github.com/ZeroXSHDW/Apache-Tomcat-Password-Security-Audit#readme"
+
+[project.scripts]
+tomcat-audit = "CheckTomcatConfigUnix:main"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+src = ["src/unix/Audit/python", "tests/unit"]
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "I",      # isort
+    "B",      # flake8-bugbear
+    "C4",     # flake8-comprehensions
+    "UP",     # pyupgrade
+    "SIM",    # flake8-simplify
+    "TID",    # flake8-tidyImports
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["CheckTomcatConfigUnix"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]
+pythonpath = ["src/unix/Audit/python"]
+addopts = "-v --tb=short"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+show_error_codes = true
+
+[tool.coverage.run]
+source = ["src/unix/Audit/python"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]

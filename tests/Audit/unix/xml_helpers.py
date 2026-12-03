@@ -9,6 +9,7 @@
 These do not require a Tomcat install for unit testing. The integration tests in
 `test_config_unix_test.py` still need a real Tomcat tree.
 """
+
 from __future__ import annotations
 
 import os
@@ -22,7 +23,10 @@ from pathlib import Path
 def write_log(message: str, level: str = "INFO") -> None:
     """Write a log message with timestamp and severity level."""
     import logging
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
+    )
     logger = logging.getLogger(__name__)
     if level == "ERROR":
         logger.error(message)
@@ -47,9 +51,9 @@ def validate_xml_structure(xml_file: str) -> bool:
             return False
 
         # Check for XML declaration
-        with open(xml_file, 'r', encoding='utf-8') as f:
+        with open(xml_file, encoding="utf-8") as f:
             first_line = f.readline().strip()
-            if not first_line.startswith('<?xml'):
+            if not first_line.startswith("<?xml"):
                 write_log(f"Invalid XML declaration in {xml_file}", "ERROR")
                 return False
 
@@ -108,7 +112,7 @@ def secure_write_xml(xml_file: str, xml_content: ET.ElementTree) -> bool:
 
         # Write to temporary file
         temp_file = f"{xml_file}.tmp"
-        xml_content.write(temp_file, encoding='utf-8', xml_declaration=True)
+        xml_content.write(temp_file, encoding="utf-8", xml_declaration=True)
 
         # Validate temporary file
         if not validate_xml_structure(temp_file):
@@ -125,7 +129,10 @@ def secure_write_xml(xml_file: str, xml_content: ET.ElementTree) -> bool:
             try:
                 os.remove(temp_file)
             except OSError as cleanup_error:
-                write_log(f"Could not remove temp file {temp_file}: {cleanup_error}", "WARNING")
+                write_log(
+                    f"Could not remove temp file {temp_file}: {cleanup_error}",
+                    "WARNING",
+                )
         return False
 
 
@@ -169,6 +176,8 @@ if __name__ == "__main__":
                 user.set("password", "hashedvalue")
                 self.assertTrue(secure_write_xml(str(path), tree))
                 again = secure_parse_xml(str(path))
-                self.assertEqual(again.getroot().find(".//user").get("password"), "hashedvalue")
+                self.assertEqual(
+                    again.getroot().find(".//user").get("password"), "hashedvalue"
+                )
 
     unittest.main()
