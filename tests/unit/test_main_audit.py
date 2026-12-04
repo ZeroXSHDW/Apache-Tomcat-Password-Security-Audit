@@ -17,6 +17,7 @@ sys.path.insert(
 from CheckTomcatConfigUnix import (
     ServerConfig,
     UserInfo,
+    audit_tomcat_config,
     check_config_compliance,
     check_user_compliance,
     detect_password_type,
@@ -344,6 +345,64 @@ class TestParseUsersXml:
             assert users[0].password_type == "Hashed_SHA256"
             # SHA256 without salt is NOT secure - it's just a hex string stored as password
             assert users[0].is_secure is False
+
+    def test_parse_namespaced_users_xml(self):
+        """Users inside the Tomcat default namespace must still be found.
+
+        Every tomcat-users.xml shipped by Tomcat declares
+        xmlns="http://tomcat.apache.org/xml". Before the fix, ".//user"
+        matched nothing, the audit printed "No users found" and reported
+        plaintext accounts as Secure.
+        """
+        xml_content = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<tomcat-users xmlns="http://tomcat.apache.org/xml"\n'
+            '              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"\n'
+            '              xsi:schemaLocation="http://tomcat.apache.org/xml tomcat-users.xsd"\n'
+            '              version="1.0">\n'
+            '  <user username="admin" password="s3cret" roles="manager-gui"/>\n'
+            "</tomcat-users>"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            users_xml = os.path.join(tmp, "tomcat-users.xml")
+            with open(users_xml, "w") as f:
+                f.write(xml_content)
+
+            users = parse_users_xml(users_xml)
+            assert len(users) == 1, "namespaced <user> entries must be discovered"
+            assert users[0].username == "admin"
+            assert users[0].password_type == "Plaintext"
+            assert users[0].is_secure is False
+
+    def test_namespaced_plaintext_audit_is_insecure(self):
+        """End-to-end: namespaced tomcat-users.xml must fail the audit."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = os.path.join(tmp, "apache-tomcat-9.0.85")
+            conf = os.path.join(home, "conf")
+            os.makedirs(conf)
+            with open(os.path.join(home, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.85\n")
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Engine>"
+                    '<Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '<CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "</Realm></Engine></Server>"
+                )
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users xmlns="http://tomcat.apache.org/xml" version="1.0">\n'
+                    '  <user username="admin" password="s3cret" roles="manager-gui"/>\n'
+                    "</tomcat-users>"
+                )
+
+            # A plaintext password on a stock account must never audit Secure.
+            assert audit_tomcat_config(conf) is False
 
 
 class TestCheckConfigCompliance:

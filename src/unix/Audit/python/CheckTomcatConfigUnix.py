@@ -50,6 +50,11 @@ MEMORY_REALM = "org.apache.catalina.realm.MemoryRealm"
 MESSAGE_DIGEST_HANDLER = "org.apache.catalina.realm.MessageDigestCredentialHandler"
 SECRET_KEY_HANDLER = "org.apache.catalina.realm.SecretKeyCredentialHandler"
 
+# tomcat-users.xml shipped by every supported Tomcat version declares a default
+# namespace (xmlns="http://tomcat.apache.org/xml"), which makes plain ".//user"
+# XPath queries match nothing and silently hide every account from the audit.
+TOMCAT_USERS_NS = "http://tomcat.apache.org/xml"
+
 # Tomcat version-specific compliance requirements
 # secure_algorithm: Whether the default algorithm for this version meets security requirements
 VERSION_COMPLIANCE: dict[str, dict[str, str | int]] = {
@@ -392,7 +397,15 @@ def parse_users_xml(users_xml_path: str) -> list[UserInfo]:
         root = tree.getroot()
         assert root is not None  # getroot() returns None only for malformed XML
 
-        for user_elem in root.findall(".//user"):
+        # Real tomcat-users.xml files declare the Tomcat default namespace,
+        # so ".//user" would only match the rare un-namespaced layout. Search
+        # both element names; attributes are never namespaced.
+        for tag in (f"{{{TOMCAT_USERS_NS}}}user", "user"):
+            user_elems = root.findall(f".//{tag}")
+            if user_elems:
+                break
+
+        for user_elem in user_elems:
             username = user_elem.get("username", "")
             password = user_elem.get("password", "")
             roles = user_elem.get("roles", "")
@@ -757,8 +770,7 @@ def audit_tomcat_config(tomcat_conf_path: str) -> bool:
     if duplicate_usernames:
         all_compliant = False
         logger.warning(
-            "Duplicate usernames in tomcat-users.xml: "
-            + ", ".join(duplicate_usernames)
+            "Duplicate usernames in tomcat-users.xml: " + ", ".join(duplicate_usernames)
         )
 
     default_accounts = find_default_accounts(users)

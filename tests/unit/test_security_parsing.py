@@ -169,7 +169,7 @@ class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
         users_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<tomcat-users xmlns="http://tomcat.apache.org/xml">\n'
-            f'  <user username="admin" password="{self.PBKDF2_PASSWORD}" roles="manager-gui"/>\n'
+            f'  <user username="svc_auditor" password="{self.PBKDF2_PASSWORD}" roles="manager-gui"/>\n'
             "</tomcat-users>"
         )
         return self._build_tree(server_xml, users_xml)
