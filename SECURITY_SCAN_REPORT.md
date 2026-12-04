@@ -2,7 +2,9 @@
 
 **Scan Date:** 2026-12-04  
 **Scope:** All source files in the repository (Python, Bash, PowerShell install/audit/patch scripts)  
-**Scan Type:** Manual code review for common vulnerabilities (command injection, XXE, TOCTOU races, hardcoded secrets, etc.)
+**Scan Type:** Manual code review for common vulnerabilities (command injection, XXE, TOCTOU races, hardcoded secrets, etc.)  
+
+No source code changes have occurred since the previous scan (commit `9bdf852`). Only packaging metadata and `dist/` artifacts were updated afterward. All findings below are re-verified against the current codebase.
 
 ---
 
@@ -39,6 +41,10 @@ local hash=$($cmd 2>/dev/null | grep -o '[0-9a-fA-F:]*$')
 
 **Risk:** Command execution with root privileges when running the patch script.
 
+---
+
+## ⚠️ MEDIUM SEVERITY FINDINGS
+
 ### 3. Weak Default Password Hardcoded in Installer and Test Fixtures
 
 **Files affected:**
@@ -46,11 +52,9 @@ local hash=$($cmd 2>/dev/null | grep -o '[0-9a-fA-F:]*$')
 - `install/windows/TomcatManager.ps1:10`: `[string]$Password = "s3cretP@ssw0rd!"`
 - Test fixtures in `tests/` reference `"s3cret"` as default password.
 
-While these are defaults that users are expected to override via `-w`/`--password`, the presence of well-known weak defaults is a **defense-in-depth** concern. Users running the installer without specifying a password will have `s3cret` used as the admin password, which is trivially guessable.
+While these are defaults that users are expected to override via `-w`/`--password`, the presence of well-known weak defaults is a **defense-in-depth** concern. Users running the installer without specifying a password will have `s3cret` (or `s3cretP@ssw0rd!`) used as the admin password, which is trivially guessable.
 
----
-
-## ⚠️ MEDIUM SEVERITY FINDINGS
+**Risk:** Weak default password when running the installer without specifying `-w`.
 
 ### 4. TOCTOU Symlink Race in Bash `ensure_log_file`
 
@@ -89,7 +93,6 @@ fi
 ```
 
 - If the version detection methods all fail, the script silently defaults to Tomcat 8.5 and proceeds with compliance checks. This could lead to **incorrect compliance status** (e.g., flagging 7.0-installed Tomcat as compliant or vice versa).
-- Similar pattern exists in `install/unix/tomcat_manager.sh` where fallback minor versions are used for download URLs.
 
 **Risk:** Misleading audit results when version cannot be auto-detected.
 
@@ -208,7 +211,7 @@ The `fuzzy_field_match()` function uses a character-by-character matching score.
    # Safe approach: pass password via environment
    env DIGEST_PASSWORD="$password" "$digest_script" -a "$algorithm" -i "$iterations" -s "$salt_length"
    ```
-   
+
    Or use `printf '%s' "$password" | ...` piped to the script's stdin if `digest.sh` supports it.
 
 2. **`src/unix/Patch/bash/UpdateTomcatUserUnix.sh`** — Same fix: rewrite `generate_hash()` to avoid command injection. Pass password via environment variable or via stdin pipe.
@@ -235,7 +238,7 @@ The `fuzzy_field_match()` function uses a character-by-character matching score.
 
 ### Medium Priority
 
-6. **Add XML entity rejection to PowerShell parsers** — Include an entity- declaration check similar to the Python `expat` validator, or use `[xml]` with `[xml]::Load($path)` and inspect the document for `ENTITY` nodes in the DTD.
+6. **Add XML entity rejection to PowerShell parsers** — Include an entity-declaration check similar to the Python `expat` validator, or use `[xml]` with `[xml]::Load($path)` and inspect the document for `ENTITY` nodes in the DTD.
 
 7. **Improve `find /` fallback** — Restrict to common Tomcat paths (as the Python version does) or remove the fallback entirely and require the user to specify the config path.
 
