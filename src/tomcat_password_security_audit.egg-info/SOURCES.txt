@@ -1,0 +1,10 @@
+LICENSE
+README.md
+pyproject.toml
+src/tomcat_password_security_audit.egg-info/PKG-INFO
+src/tomcat_password_security_audit.egg-info/SOURCES.txt
+src/tomcat_password_security_audit.egg-info/dependency_links.txt
+src/tomcat_password_security_audit.egg-info/entry_points.txt
+src/tomcat_password_security_audit.egg-info/requires.txt
+src/tomcat_password_security_audit.egg-info/top_level.txt
+src/unix/Audit/python/CheckTomcatConfigUnix.py
