@@ -3,7 +3,7 @@ Name: tomcat-password-security-audit
 Version: 1.0.0
 Summary: Apache Tomcat Password Security Auditor Tool for NIST 800-53 IA-5 and CIS Tomcat Benchmark compliance
 Author-email: ZeroDev LLC <support@zerodevllc.com>
-License: Apache-2.0
+License-Expression: Apache-2.0
 Project-URL: Homepage, https://ZeroDevLLC.com
 Project-URL: Repository, https://github.com/ZeroXSHDW/Apache-Tomcat-Password-Security-Audit
 Project-URL: Documentation, https://github.com/ZeroXSHDW/Apache-Tomcat-Password-Security-Audit#readme
@@ -11,7 +11,6 @@ Keywords: tomcat,security,audit,nist,cis,compliance
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Environment :: Console
 Classifier: Intended Audience :: System Administrators
-Classifier: License :: OSI Approved :: Apache Software License
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3.10
