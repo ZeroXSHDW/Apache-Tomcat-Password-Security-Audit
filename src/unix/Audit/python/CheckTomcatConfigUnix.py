@@ -193,8 +193,15 @@ def detect_password_type(password: str) -> tuple[str, bool]:
     - Hashed_SHA1: 40-char hex (insecure - SHA1)
     - Hashed_SHA256: 64-char hex (secure for Tomcat 7.0, insecure for 8.x+)
     - Hashed_SHA512: 128-char hex (secure for 8.x+, insecure for 9.x+)
-    - Salted_MD5: 32-char hash + ':' + salt (insecure - MD5)
-    - Salted_PBKDF2: hash + ':' + salt, where hash >= 32 chars and salt >= 16 chars
+    - Salted_MD5: 32-char hash + ':' + salt (insecure - MD5; an empty or
+      short salt still classifies as Salted_MD5 because the 32-char hash
+      length identifies the MD5 digest)
+    - Salted_PBKDF2: hash + ':' + salt, where hash > 32 chars; secure only
+      when the salt is at least 16 chars (RECOMMENDED_SALT_LENGTH)
+
+    Anything else (including shorter "hash:salt" forms and strings with
+    non-hex characters) is treated as Plaintext, which is the safe
+    classification for an auditor: it always fails compliance.
 
     Returns:
         Tuple of (password_type, is_secure)
@@ -279,10 +286,16 @@ def _parse_xml_file(path: str) -> ET.ElementTree:
         ElementTree object if successful.
 
     Raises:
-        ET.ParseError: If the XML is malformed or contains entity declarations.
+        ET.ParseError: If the XML is malformed, contains entity declarations,
+            or the file cannot be read (missing, unreadable, or a directory).
     """
-    with open(path, "rb") as f:
-        data = f.read()
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError as exc:
+        # Missing/unreadable files must degrade to the safe default config
+        # (handled via ET.ParseError by callers), never crash the audit.
+        raise ET.ParseError(f"Cannot read {path}: {exc}") from exc
 
     validator = expat.ParserCreate()
 
@@ -297,7 +310,10 @@ def _parse_xml_file(path: str) -> ET.ElementTree:
         # failures through a single exception type.
         raise ET.ParseError(f"Malformed XML in {path}: {exc}") from exc
 
-    return ET.parse(path)  # type: ignore[return-value]
+    try:
+        return ET.parse(path)  # type: ignore[return-value]
+    except OSError as exc:
+        raise ET.ParseError(f"Cannot re-read {path}: {exc}") from exc
 
 
 def parse_server_xml(server_xml_path: str) -> ServerConfig:

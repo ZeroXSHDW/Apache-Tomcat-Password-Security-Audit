@@ -86,3 +86,10 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
 ]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-mypy>=1.0",
+    "ruff>=0.1.0",
+]

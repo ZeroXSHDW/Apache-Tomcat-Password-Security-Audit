@@ -78,10 +78,13 @@ function Get-TomcatVersion {
                 $version = $matches[1]
             }
         }
-    } elseif ($TomcatHome -match "tomcat-(\d+\.\d+)") {
+    } elseif ($TomcatHome -match "tomcat[-_.]?(\d+(?:\.\d+)?)") {
+        # Handles "apache-tomcat-10.1.42", "tomcat9" and "tomcat_10.1" alike;
+        # bare "tomcat9" implies the 9.0 family.
         $version = $matches[1]
+        if ($version -notmatch "\.") { $version = "$version.0" }
     }
-    if ($version -and $version -in @("7.0", "8.5", "9.0", "10.0", "10.1")) {
+    if ($version -and $version -in @("7.0", "8.0", "8.5", "9.0", "10.0", "10.1")) {
         Write-Log "Detected Tomcat version: $version"
         return $version
     } else {
@@ -125,19 +128,11 @@ function Test-PBKDF2Support {
     $testPassword = "TestPassword123!"
     $digestArgs = "-a PBKDF2WithHmacSHA512 -i 10000 -s 16 $testPassword"
     try {
-        $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-        $startInfo.FileName = 'cmd.exe'
-        $startInfo.Arguments = "/c `"$digestScript $digestArgs`""
-        $startInfo.WorkingDirectory = (Split-Path $digestScript)
-        $startInfo.UseShellExecute = $false
-        $startInfo.RedirectStandardOutput = $true
-        $process = [System.Diagnostics.Process]::Start($startInfo)
-        $output = $process.StandardOutput.ReadToEnd()
-        $process.WaitForExit()
+        $output = Invoke-DigestBat -DigestScript $digestScript -Arguments $digestArgs
         if ($output -match "NoSuchAlgorithmException" -or $output -match "not available" -or $output -match "Error") {
             return $false
         }
-        if ($process.ExitCode -eq 0 -and $output -match ":") {
+        if ($output -match ":") {
             return $true
         } else {
             return $false
@@ -145,6 +140,26 @@ function Test-PBKDF2Support {
     } catch {
         return $false
     }
+}
+
+# Run digest.bat through cmd.exe and return its captured stdout.
+# The full command line is quoted so paths with spaces and arguments with
+# cmd metacharacters (& | < > ^) cannot split or hijack the command.
+function Invoke-DigestBat {
+    param(
+        [string]$DigestScript,
+        [string]$Arguments
+    )
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = 'cmd.exe'
+    $startInfo.Arguments = "/c `"$DigestScript`" $Arguments"
+    $startInfo.WorkingDirectory = (Split-Path $DigestScript)
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    $output = $process.StandardOutput.ReadToEnd()
+    $process.WaitForExit()
+    return $output
 }
 
 function Patch-ServerXml {
@@ -202,32 +217,24 @@ function Get-PasswordHash {
     }
     if ($Version -eq "7.0") {
         $algorithm = "SHA-256"
-        $args = "-a $algorithm $Password"
+        $args = "-a $algorithm `"$Password`""
     } elseif ($Version -eq "8.5") {
         $algorithm = "PBKDF2WithHmacSHA512"
         $iterations = "10000"
         $saltLength = "16"
-        $args = "-a $algorithm -i $iterations -s $saltLength $Password"
+        $args = "-a $algorithm -i $iterations -s $saltLength `"$Password`""
     } elseif ($Version -in @("9.0", "10.0", "10.1")) {
         $algorithm = "PBKDF2WithHmacSHA512"
         $iterations = "10000"
         $saltLength = "16"
-        $args = "-h org.apache.catalina.realm.SecretKeyCredentialHandler -a $algorithm -i $iterations -s $saltLength $Password"
+        $args = "-h org.apache.catalina.realm.SecretKeyCredentialHandler -a $algorithm -i $iterations -s $saltLength `"$Password`""
     } else {
         Write-Log "ERROR: Unsupported Tomcat version $Version for password hashing." "ERROR"
         return $null
     }
     try {
         Write-Log "Running digest.bat command: $digestScript $args"
-        $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-        $startInfo.FileName = 'cmd.exe'
-        $startInfo.Arguments = "/c `"$digestScript $args`""
-        $startInfo.WorkingDirectory = (Split-Path $digestScript)
-        $startInfo.UseShellExecute = $false
-        $startInfo.RedirectStandardOutput = $true
-        $process = [System.Diagnostics.Process]::Start($startInfo)
-        $digestRaw = $process.StandardOutput.ReadToEnd()
-        $process.WaitForExit()
+        $digestRaw = Invoke-DigestBat -DigestScript $digestScript -Arguments $args
         $digestRaw = $digestRaw.Trim()
         Write-Log "digest.bat output: $digestRaw"
         if ($digestRaw -match "MessageDigestCredentialHandler" -or $digestRaw -match "NoSuchAlgorithmException") {

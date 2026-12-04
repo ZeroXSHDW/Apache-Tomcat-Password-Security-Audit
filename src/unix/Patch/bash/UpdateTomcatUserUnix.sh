@@ -25,7 +25,9 @@ HOSTNAME=$(hostname)
 # --- Helper Functions ---
 log() {
     local msg="$1"
-    echo "$TIMESTAMP,$msg" | tee -a "$LOG_FILE_PATH" >&2
+    # Double embedded quotes so the CSV record stays a single field (RFC 4180).
+    local escaped="${msg//\"/\"\"}"
+    echo "$TIMESTAMP,\"$escaped\"" | tee -a "$LOG_FILE_PATH" >&2
 }
 
 error_exit() {
@@ -42,48 +44,7 @@ backup_file() {
     fi
 }
 
-# --- 1. Locate Tomcat bin and conf directories ---
-find_tomcat_bin_and_conf() {
-    local search_parents=(/opt /usr/local /var/lib /usr/share /etc)
-    for parent in "${search_parents[@]}"; do
-        while IFS= read -r digest; do
-            if [ -x "$digest" ]; then
-                local bin_dir=$(dirname "$digest")
-                # Search upwards for conf directory
-                local dir="$bin_dir"
-                while [ "$dir" != "/" ]; do
-                    if [ -d "$dir/conf" ] && [ -f "$dir/conf/server.xml" ] && [ -f "$dir/conf/tomcat-users.xml" ]; then
-                        log "Found Tomcat bin: $bin_dir"
-                        log "Found Tomcat conf: $dir/conf"
-                        echo "$bin_dir|$dir/conf"
-                        return 0
-                    fi
-                    dir=$(dirname "$dir")
-                done
-            fi
-        done < <(find "$parent" -type f -name digest.sh 2>/dev/null)
-    done
-    error_exit "Could not locate Tomcat bin directory with digest.sh and valid conf."
-}
-
-# --- 2. Locate tomcat-users.xml and server.xml ---
-find_tomcat_conf() {
-    local bin_dir="$1"
-    local conf_dir=$(dirname "$bin_dir")/conf
-    if [ -f "$conf_dir/tomcat-users.xml" ] && [ -f "$conf_dir/server.xml" ]; then
-        echo "$conf_dir"
-        return 0
-    fi
-    # Try parent directories
-    conf_dir=$(dirname $(dirname "$bin_dir"))/conf
-    if [ -f "$conf_dir/tomcat-users.xml" ] && [ -f "$conf_dir/server.xml" ]; then
-        echo "$conf_dir"
-        return 0
-    fi
-    error_exit "Could not locate tomcat-users.xml and server.xml."
-}
-
-# --- 3. Detect Tomcat version ---
+# --- 1. Detect Tomcat version ---
 detect_tomcat_version() {
     local tomcat_home="$1"
     local version_file="${tomcat_home}/RELEASE-NOTES"
@@ -158,7 +119,7 @@ detect_tomcat_version() {
     echo "$version"
 }
 
-# --- 4. Generate password hash ---
+# --- 2. Generate password hash ---
 generate_hash() {
     local bin_dir="$1"; local password="$2"; local version="$3"
     local digest="$bin_dir/digest.sh"
@@ -186,83 +147,57 @@ generate_hash() {
     echo "$hash"
 }
 
-# Helper: Extract CredentialHandler block from server.xml
-extract_credential_handler() {
-    local server_xml="$1"
-    awk '/<CredentialHandler/,/\/?>/' "$server_xml" | tr '\n' ' ' | sed 's/^ *//;s/ *$//'
-}
-
-# Helper: Print all users and their password type
-print_users_info() {
-    local users_xml="$1"
-    echo "Current Tomcat Users:"
-    local tmpfile=$(mktemp)
-    grep -E '^[[:space:]]*<user ' "$users_xml" | while read -r line; do
-        local username=$(echo "$line" | sed -n 's/.*username="\([^"]*\)".*/\1/p')
-        local roles=$(echo "$line" | sed -n 's/.*roles="\([^"]*\)".*/\1/p')
-        local password=$(echo "$line" | sed -n 's/.*password="\([^"]*\)".*/\1/p')
-        local type="Plaintext"
-        if [[ "$password" =~ ^[0-9a-fA-F:]+$ ]]; then
-            if [[ "$password" =~ : ]]; then
-                type="Salted Hash"
-            else
-                type="Hash"
-            fi
-        fi
-        echo "  - $username (roles: $roles, password type: $type)"
-        echo 1 >> "$tmpfile"
-    done
-    local user_count=$(wc -l < "$tmpfile")
-    rm -f "$tmpfile"
-    if [ "$user_count" -eq 0 ]; then
-        echo "[WARNING] No active users found in $users_xml."
+# --- 3. Print all users and their password type ---
+# Classify a stored password the same way the audit script does:
+# 32-char hex -> MD5, 40 -> SHA1, 64 -> SHA256, 128 -> SHA512,
+# hash:salt -> salted hash, anything else -> Plaintext.
+classify_password() {
+    local pw="$1"
+    if [[ "$pw" =~ ^[0-9a-fA-F]+$ ]]; then
+        case "${#pw}" in
+            32) echo "Hash (MD5)" ;;
+            40) echo "Hash (SHA1)" ;;
+            64) echo "Hash (SHA256)" ;;
+            128) echo "Hash (SHA512)" ;;
+            *) echo "Hash (unknown)" ;;
+        esac
+    elif [[ "$pw" =~ ^[0-9a-fA-F]+:[0-9a-fA-F]+$ ]]; then
+        echo "Salted Hash"
+    else
+        echo "Plaintext"
     fi
 }
 
-# Helper: Print user compliance report
-print_user_compliance_report() {
-    local users_xml="$1"
-    echo "User Compliance Report:"
-    local tmpfile=$(mktemp)
-    grep -E '^[[:space:]]*<user ' "$users_xml" | while read -r line; do
-        local username=$(echo "$line" | sed -n 's/.*username="\([^"]*\)".*/\1/p')
-        local roles=$(echo "$line" | sed -n 's/.*roles="\([^"]*\)".*/\1/p')
-        local password=$(echo "$line" | sed -n 's/.*password="\([^"]*\)".*/\1/p')
-        local type="Plaintext"
-        if [[ "$password" =~ ^[0-9a-fA-F:]+$ ]]; then
-            if [[ "$password" =~ : ]]; then
-                type="Salted Hash"
-            else
-                type="Hash"
-            fi
-        fi
-        echo "$username,$roles,$type"
-        echo 1 >> "$tmpfile"
-    done
-    local user_count=$(wc -l < "$tmpfile")
-    rm -f "$tmpfile"
-    if [ "$user_count" -eq 0 ]; then
-        echo "[WARNING] No active users found in $users_xml."
-    fi
+# Weak digests must never be reported as compliant, even though they are
+# no longer stored in plaintext.
+is_password_compliant() {
+    local pw_type="$1"
+    case "$pw_type" in
+        "Hash (SHA256)"|"Hash (SHA512)"|"Salted Hash") echo "Compliant" ;;
+        *) echo "Non-compliant" ;;
+    esac
 }
 
-# --- 5. Update tomcat-users.xml for all users ---
+# --- 4. Update tomcat-users.xml for all users ---
 update_all_users() {
     local users_xml="$1"; local bin_dir="$2"; local version="$3"
     local tmp_xml="${users_xml}.tmp"
     cp "$users_xml" "$tmp_xml"
     local header_printed=0
-    local any_updated=0
     local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
-    local user_count=0
     local total_user_count=0
+    local updated_count=0
     echo "Attempting to update users in $users_xml"
     # Count all <user ...> entries (not just plaintext)
-    total_user_count=$(grep -E '^[[:space:]]*<user ' "$users_xml" | grep -v '^[[:space:]]*<!--' | wc -l)
-    grep -E '^[[:space:]]*<user ' "$users_xml" | grep -v '^[[:space:]]*<!--' | while read -r line; do
-        user_count=$((user_count+1))
-        local username=$(echo "$line" | sed -n 's/.*username="\([^"]*\)".*/\1/p')
-        local pw=$(echo "$line" | sed -n 's/.*password="\([^"]*\)".*/\1/p')
+    total_user_count=$(grep -E '^[[:space:]]*<user ' "$users_xml" | grep -cv '^[[:space:]]*<!--')
+    # Read with process substitution so loop variables (updated_count,
+    # header_printed) survive: a `grep | while` pipe would run the loop in a
+    # subshell and discard every assignment.
+    while read -r line; do
+        local username
+        local pw
+        username=$(echo "$line" | sed -n 's/.*username="\([^"]*\)".*/\1/p')
+        pw=$(echo "$line" | sed -n 's/.*password="\([^"]*\)".*/\1/p')
         local old_type="Plaintext"
         local new_type compliance
         if [[ "$pw" =~ ^[0-9a-fA-F:]+$ ]]; then
@@ -272,15 +207,15 @@ update_all_users() {
                 old_type="Hash"
             fi
         fi
-        if [ "$old_type" = "Plaintext" ]; then
+        if [ "$old_type" = "Plaintext" ] && [ -n "$username" ]; then
             if [ $header_printed -eq 0 ]; then
                 echo "─────────────────────────────"
                 echo " Tomcat User Password Update"
                 echo "─────────────────────────────"
                 header_printed=1
             fi
-            any_updated=1
-            local hash=$(generate_hash "$bin_dir" "$pw" "$version")
+            local hash
+            hash=$(generate_hash "$bin_dir" "$pw" "$version")
             new_type="Hash"
             if [[ "$hash" =~ : ]]; then
                 new_type="Salted Hash"
@@ -290,25 +225,33 @@ update_all_users() {
             echo "    • Old password:  $pw   (Plaintext, ❌ Non-compliant)"
             echo "    • New password:  $hash   ($new_type, ✅ Compliant)"
             echo
-            sed -i 's|username="'$username'"[^>]*password="[^"]*"|username="'$username'" password="'$hash'"|' "$tmp_xml"
+            # Rewrite only this user's password on the matching line. The
+            # username is XML data, so it must be escaped before being used
+            # in a sed pattern (a name containing |, &, \, or # would
+            # otherwise corrupt the file or inject a replacement).
+            local esc_user esc_hash
+            esc_user=$(printf '%s' "$username" | sed 's/[&/\|\\]/\\&/g')
+            esc_hash=$(printf '%s' "$hash" | sed 's/[&/\|\\]/\\&/g')
+            sed -i "\\#username=\"$esc_user\"# s#password=\"[^\"]*\"#password=\"$esc_hash\"#" "$tmp_xml"
+            updated_count=$((updated_count+1))
         fi
-    done
+    done < <(grep -E '^[[:space:]]*<user ' "$users_xml" | grep -v '^[[:space:]]*<!--')
     mv "$tmp_xml" "$users_xml"
     if [ "$total_user_count" -eq 0 ]; then
         echo "─────────────────────────────"
         echo " Tomcat User Password Update"
         echo "─────────────────────────────"
         echo "No <user ...> entries found in $users_xml."
-    elif [ "$header_printed" -eq 0 ]; then
+    elif [ "$updated_count" -eq 0 ]; then
         echo "─────────────────────────────"
         echo " Tomcat User Password Update"
         echo "─────────────────────────────"
         echo "No plaintext user passwords found to update."
     fi
-    echo "Finished updating users in $users_xml"
+    echo "Finished updating users in $users_xml ($updated_count of $total_user_count updated)"
 }
 
-# --- 6. Update server.xml CredentialHandler ---
+# --- 5. Update server.xml CredentialHandler ---
 update_server_xml() {
     local server_xml="$1"; local version="$2"
     local handler=""
@@ -380,9 +323,15 @@ update_server_xml() {
     fi
 }
 
-# --- 7. Restart Tomcat ---
+# --- 6. Restart Tomcat ---
+# Only stop/start when a Tomcat process is actually running; restarting a
+# stopped instance would start it unexpectedly on a production host.
 restart_tomcat() {
     local bin_dir="$1"
+    if ! pgrep -f "org.apache.catalina.startup.Bootstrap" >/dev/null 2>&1; then
+        log "Tomcat is not running; skipping restart."
+        return 0
+    fi
     log "Restarting Tomcat via catalina.sh."
     "$bin_dir/catalina.sh" stop >/dev/null 2>&1
     sleep 2
@@ -390,7 +339,7 @@ restart_tomcat() {
     log "Tomcat restarted via catalina.sh."
 }
 
-# --- 8. Main ---
+# --- 7. Main ---
 main() {
     [ "$(id -u)" -eq 0 ] || error_exit "Run as root or with sudo."
     mkdir -p "$LOG_DIR"
@@ -465,16 +414,8 @@ print_compliance_summary() {
         username=$(echo "$line" | sed -n 's/.*username="\([^"]*\)".*/\1/p')
         roles=$(echo "$line" | sed -n 's/.*roles="\([^"]*\)".*/\1/p')
         password=$(echo "$line" | sed -n 's/.*password="\([^"]*\)".*/\1/p')
-        type="Plaintext"
-        compliance="Non-compliant"
-        if [[ "$password" =~ ^[0-9a-fA-F:]+$ ]]; then
-            if [[ "$password" =~ : ]]; then
-                type="Salted Hash"
-            else
-                type="Hash"
-            fi
-            compliance="Compliant"
-        fi
+        type=$(classify_password "$password")
+        compliance=$(is_password_compliant "$type")
         printf "  %-13s | %-15s | %-15s | %-10s\n" "$username" "$roles" "$type" "$compliance"
     done
     echo

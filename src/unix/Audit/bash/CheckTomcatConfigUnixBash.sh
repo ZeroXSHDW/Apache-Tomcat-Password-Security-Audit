@@ -16,13 +16,42 @@ write_log() {
     printf "%s\n" "${log_message}" >&2
 }
 
-# Ensure log file has header
-if [ ! -f "$LOG_FILE" ]; then
-    if ! echo "Timestamp,Message" > "$LOG_FILE" 2>/dev/null; then
-        printf "Warning: Cannot create %s. Logging to console only.\n" "$LOG_FILE" >&2
-        logger -t TomcatAudit "Warning: Cannot create $LOG_FILE."
+# Ensure log file exists safely. The log lives in a shared directory (/tmp),
+# so a pre-existing symlink must never be followed and the file must not be
+# world-readable: refuse symlinks and create with 0600 permissions.
+ensure_log_file() {
+    if [ -L "$LOG_FILE" ]; then
+        printf "Warning: Refusing to write through symlink %s. Logging to console only.\n" "$LOG_FILE" >&2
+        LOG_FILE=""
+        return 1
     fi
-fi
+    if [ ! -f "$LOG_FILE" ]; then
+        if ! (umask 077 && echo "Timestamp,Message" > "$LOG_FILE") 2>/dev/null; then
+            printf "Warning: Cannot create %s. Logging to console only.\n" "$LOG_FILE" >&2
+            logger -t TomcatAudit "Warning: Cannot create $LOG_FILE."
+            LOG_FILE=""
+            return 1
+        fi
+        chmod 600 "$LOG_FILE" 2>/dev/null || true
+    fi
+    return 0
+}
+
+# Append one RFC 4180 CSV record ("$1" is the raw message; embedded double
+# quotes are doubled so a crafted message cannot inject extra CSV fields).
+append_csv_log() {
+    local combined_message
+    combined_message=$(IFS="; "; echo "${log_messages[*]}")
+    local log_entry
+    log_entry="$1,\"${combined_message//\"/\"\"}\""
+    if [ -z "$LOG_FILE" ]; then
+        return 0
+    fi
+    if ! echo "$log_entry" >> "$LOG_FILE" 2>/dev/null; then
+        printf "Error: Cannot write to %s.\n" "$LOG_FILE" >&2
+        logger -t TomcatAudit "Error: Cannot write to $LOG_FILE."
+    fi
+}
 
 # Function to check for running Tomcat processes and extract config path
 check_tomcat_process() {
@@ -676,16 +705,13 @@ check_tomcat_service_user() {
 audit_tomcat_config() {
     local custom_conf_path="$1"
 
+    ensure_log_file
+
     # Check for sudo/root privileges
     if [ "$EUID" -ne 0 ]; then
         local timestamp=$(TZ=Asia/Kolkata date "+%Y-%m-%d %H:%M:%S")
         write_log "ERROR - This script must be run as root or with sudo"
-        local combined_message=$(IFS="; "; echo "${log_messages[*]}")
-        local log_entry="$timestamp,\"$combined_message\""
-        if ! echo "$log_entry" >> "$LOG_FILE" 2>/dev/null; then
-            printf "Error: Cannot write to %s.\n" "$LOG_FILE" >&2
-            logger -t TomcatAudit "Error: Cannot write to $LOG_FILE."
-        fi
+        append_csv_log "$timestamp"
         exit 1
     fi
 
@@ -700,13 +726,7 @@ audit_tomcat_config() {
     local conf_path
     conf_path=$(get_tomcat_config_path "$custom_conf_path")
     if [ $? -ne 0 ] || [ -z "$conf_path" ]; then
-        local timestamp="$exec_time"
-        local combined_message=$(IFS="; "; echo "${log_messages[*]}")
-        local log_entry="$timestamp,\"$combined_message\""
-        if ! echo "$log_entry" >> "$LOG_FILE" 2>/dev/null; then
-            printf "Error: Cannot write to %s.\n" "$LOG_FILE" >&2
-            logger -t TomcatAudit "Error: Cannot write to $LOG_FILE."
-        fi
+        append_csv_log "$exec_time"
         exit 1
     fi
     write_log "Config Path: $conf_path"
@@ -731,13 +751,7 @@ audit_tomcat_config() {
     # Validate Tomcat installation
     validate_tomcat_installation "$tomcat_home"
     if [ $? -ne 0 ]; then
-        local timestamp="$exec_time"
-        local combined_message=$(IFS="; "; echo "${log_messages[*]}")
-        local log_entry="$timestamp,\"$combined_message\""
-        if ! echo "$log_entry" >> "$LOG_FILE" 2>/dev/null; then
-            printf "Error: Cannot write to %s.\n" "$LOG_FILE" >&2
-            logger -t TomcatAudit "Error: Cannot write to $LOG_FILE."
-        fi
+        append_csv_log "$exec_time"
         exit 1
     fi
 
@@ -747,13 +761,7 @@ audit_tomcat_config() {
     tomcat_version=$(detect_tomcat_version "$tomcat_home")
     if [ $? -ne 0 ]; then
         write_log "ERROR - Failed to detect Tomcat version due to invalid installation"
-        local timestamp="$exec_time"
-        local combined_message=$(IFS="; "; echo "${log_messages[*]}")
-        local log_entry="$timestamp,\"$combined_message\""
-        if ! echo "$log_entry" >> "$LOG_FILE" 2>/dev/null; then
-            printf "Error: Cannot write to %s.\n" "$LOG_FILE" >&2
-            logger -t TomcatAudit "Error: Cannot write to $LOG_FILE."
-        fi
+        append_csv_log "$exec_time"
         exit 1
     fi
     write_log "Tomcat Version: $tomcat_version"
@@ -761,18 +769,16 @@ audit_tomcat_config() {
     # Audit server.xml
     local server_xml_path="$conf_path/server.xml"
     write_log "Auditing server.xml"
-    read credential_handler algorithm iterations salt_length <<< $(audit_server_xml "$server_xml_path")
+    # Capture output and exit status separately: `read <<< "$(cmd)"` would
+    # discard the command's exit code (read's own status is checked instead).
+    local audit_output
+    audit_output=$(audit_server_xml "$server_xml_path")
     if [ $? -ne 0 ]; then
         write_log "ERROR - Failed to audit server.xml"
-        local timestamp="$exec_time"
-        local combined_message=$(IFS="; "; echo "${log_messages[*]}")
-        local log_entry="$timestamp,\"$combined_message\""
-        if ! echo "$log_entry" >> "$LOG_FILE" 2>/dev/null; then
-            printf "Error: Cannot write to %s.\n" "$LOG_FILE" >&2
-            logger -t TomcatAudit "Error: Cannot write to $LOG_FILE."
-        fi
+        append_csv_log "$exec_time"
         exit 1
     fi
+    read -r credential_handler algorithm iterations salt_length <<< "$audit_output"
 
     write_log "Server Configuration:"
     config_status=$(check_config_compliance "$tomcat_version" "$credential_handler" "$algorithm" "$iterations" "$salt_length")
@@ -941,13 +947,7 @@ audit_tomcat_config() {
     write_log "Audit completed"
 
     # Write single CSV line
-    local timestamp="$exec_time"
-    local combined_message=$(IFS="; "; echo "${log_messages[*]}")
-    local log_entry="$timestamp,\"$combined_message\""
-    if ! echo "$log_entry" >> "$LOG_FILE" 2>/dev/null; then
-        printf "Error: Cannot write to %s\n" "$LOG_FILE" >&2
-        logger -t TomcatAudit "Error: Cannot write to $LOG_FILE."
-    fi
+    append_csv_log "$exec_time"
 }
 
 # Parse command-line arguments
