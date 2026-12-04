@@ -36,6 +36,14 @@ LOG_FILE = "/tmp/TomcatManager.csv"
 RECOMMENDED_ITERATIONS = 10000
 RECOMMENDED_SALT_LENGTH = 16
 
+# Stock accounts shipped in Tomcat's default tomcat-users.xml (CIS Apache
+# Tomcat Benchmark: default users must be removed or renamed). Matched
+# case-insensitively because "TOMCAT" is no less of a default account than
+# "tomcat".
+DEFAULT_TOMCAT_USERNAMES: frozenset[str] = frozenset(
+    {"tomcat", "admin", "manager", "role1", "both"}
+)
+
 # Realm class names that read credentials from tomcat-users.xml
 USER_DATABASE_REALM = "org.apache.catalina.realm.UserDatabaseRealm"
 MEMORY_REALM = "org.apache.catalina.realm.MemoryRealm"
@@ -521,6 +529,56 @@ def check_user_compliance(
     return "Non-compliant"
 
 
+def find_duplicate_usernames(users: list[UserInfo]) -> list[str]:
+    """Find usernames that appear more than once in tomcat-users.xml.
+
+    Duplicate ``<user username="...">`` entries make the credential
+    database ambiguous: which entry Tomcat honors depends on its loading
+    order, so the file no longer describes the effective accounts. Any
+    duplicate is therefore an audit finding.
+
+    Usernames are matched case-sensitively, mirroring Tomcat's own
+    behavior (``Admin`` and ``admin`` are distinct principals).
+
+    Args:
+        users: Users parsed from tomcat-users.xml.
+
+    Returns:
+        Sorted list of usernames that occur more than once (each
+        reported once regardless of how many times it repeats).
+    """
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    for user in users:
+        if user.username in seen:
+            duplicates.add(user.username)
+        seen.add(user.username)
+    return sorted(duplicates)
+
+
+def find_default_accounts(users: list[UserInfo]) -> list[str]:
+    """Find stock Tomcat accounts that must be removed (CIS Benchmark).
+
+    Default accounts such as ``tomcat`` or ``admin`` are publicly known
+    and give attackers half of a credential pair for free, so they are
+    flagged regardless of password strength: a compliant hash on a stock
+    account does not redeem the account itself.
+
+    Args:
+        users: Users parsed from tomcat-users.xml.
+
+    Returns:
+        Sorted list of the offending usernames as they appear in the
+        file (matching is case-insensitive; each reported once).
+    """
+    flagged = {
+        user.username
+        for user in users
+        if user.username.lower() in DEFAULT_TOMCAT_USERNAMES
+    }
+    return sorted(flagged)
+
+
 def find_tomcat_config(custom_path: str | None = None) -> str | None:
     """Find Tomcat configuration directory.
 
@@ -692,6 +750,24 @@ def audit_tomcat_config(tomcat_conf_path: str) -> bool:
 
             if user.compliance_status != "Compliant":
                 all_compliant = False
+
+    # Account hygiene: duplicates make the credential database ambiguous
+    # and stock accounts are publicly known half-credentials (CIS).
+    duplicate_usernames = find_duplicate_usernames(users)
+    if duplicate_usernames:
+        all_compliant = False
+        logger.warning(
+            "Duplicate usernames in tomcat-users.xml: "
+            + ", ".join(duplicate_usernames)
+        )
+
+    default_accounts = find_default_accounts(users)
+    if default_accounts:
+        all_compliant = False
+        logger.warning(
+            "Default Tomcat accounts must be removed or renamed: "
+            + ", ".join(default_accounts)
+        )
 
     # Overall status
     overall_status = (
