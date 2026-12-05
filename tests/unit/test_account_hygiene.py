@@ -163,7 +163,9 @@ class TestAuditAccountHygieneEndToEnd(unittest.TestCase):
         self.assertFalse(audit.audit_tomcat_config(conf))
 
     def test_default_user_fails_audit_despite_strong_hash(self) -> None:
-        conf = self._build_tree(self._strong_users_xml(self._strong_user_line("tomcat")))
+        conf = self._build_tree(
+            self._strong_users_xml(self._strong_user_line("tomcat"))
+        )
         self.assertFalse(audit.audit_tomcat_config(conf))
 
     def test_renamed_users_pass_audit(self) -> None:
