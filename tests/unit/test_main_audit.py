@@ -40,6 +40,39 @@ class TestDetectTomcatVersion(unittest.TestCase):
             result = detect_tomcat_version(tmp)
             assert result == "9.0", f"Expected 9.0, got {result}"
 
+    def test_version_from_release_notes_no_version_line(self):
+        """Test version detection when RELEASE-NOTES exists but has no version line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            version_file = os.path.join(tmp, "RELEASE-NOTES")
+            with open(version_file, "w") as f:
+                f.write("Some random content without version\n")
+            result = detect_tomcat_version(tmp)
+            assert result is None, f"Expected None, got {result}"
+
+    def test_version_from_directory_name_tomcat9_hyphenated(self):
+        """Test version detection from directory name with hyphen (tomcat-9.0.85)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "apache-tomcat-9.0.85")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "9.0", f"Expected 9.0, got {result}"
+
+    def test_version_from_directory_name_tomcat9_underscore(self):
+        """Test version detection from directory name with underscore (tomcat_9)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "tomcat_9")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "9.0", f"Expected 9.0, got {result}"
+
+    def test_version_from_directory_name_tomcat7(self):
+        """Test version detection from directory name (tomcat7 without hyphen)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tomcat_dir = os.path.join(tmp, "apache-tomcat7")
+            os.makedirs(tomcat_dir)
+            result = detect_tomcat_version(tomcat_dir)
+            assert result == "7.0", f"Expected 7.0, got {result}"
+
     def test_version_from_release_notes_101(self):
         """Test version detection from RELEASE-NOTES file (10.1)."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -297,6 +330,28 @@ class TestParseServerXml:
             )
             assert config.algorithm == "SHA-256"
 
+    def test_parse_invalid_key_length(self):
+        """Test parsing SecretKeyCredentialHandler with invalid keyLength."""
+        xml_content = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<Server>"
+            "    <Service>"
+            '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+            '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
+            '                                 algorithm="PBKDF2WithHmacSHA512" keyLength="not-a-number"/>'
+            "        </Realm>"
+            "    </Service>"
+            "</Server>"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server_xml = os.path.join(tmp, "server.xml")
+            with open(server_xml, "w") as f:
+                f.write(xml_content)
+
+            config = parse_server_xml(server_xml)
+            assert config.key_length is None
+
 
 class TestParseUsersXml:
     """Test tomcat-users.xml parsing."""
@@ -403,6 +458,34 @@ class TestParseUsersXml:
 
             # A plaintext password on a stock account must never audit Secure.
             assert audit_tomcat_config(conf) is False
+
+    def test_no_users_audit_is_secure(self):
+        """End-to-end: audit with empty tomcat-users.xml should be secure."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = os.path.join(tmp, "apache-tomcat-9.0.85")
+            conf = os.path.join(home, "conf")
+            os.makedirs(conf)
+            with open(os.path.join(home, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.85\n")
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Engine>"
+                    '<Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '<CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "</Realm></Engine></Server>"
+                )
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users xmlns="http://tomcat.apache.org/xml" version="1.0">\n'
+                    "</tomcat-users>"
+                )
+
+            # No users configured = nothing to audit = secure.
+            assert audit_tomcat_config(conf) is True
 
 
 class TestCheckConfigCompliance:

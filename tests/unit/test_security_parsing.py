@@ -124,6 +124,23 @@ class TestSecureXmlParsing(unittest.TestCase):
         )
         self.assertEqual(audit.parse_users_xml("/no/such/tomcat-users.xml"), [])
 
+    def test_unreadable_file_degrades_to_defaults(self) -> None:
+        """A directory path or unreadable file must not crash the audit."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(_cleanup_tree, tmp)
+
+        # A directory exists but cannot be parsed as XML: open(path, "rb")
+        # raises IsADirectoryError (an OSError subclass).
+        dir_path = os.path.join(tmp, "server.xml")
+        os.makedirs(dir_path)
+        config = audit.parse_server_xml(dir_path)
+        self.assertEqual(config.credential_handler, "None")
+        self.assertEqual(config.algorithm, "None")
+
+        users_dir = os.path.join(tmp, "tomcat-users.xml")
+        os.makedirs(users_dir)
+        self.assertEqual(audit.parse_users_xml(users_dir), [])
+
 
 class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
     """Run the full audit over synthetic Tomcat trees (no install needed)."""
@@ -276,6 +293,36 @@ class TestCsvLogSecurity(unittest.TestCase):
             # remain a single quoted field.
             self.assertEqual(len(record), 2)
             self.assertEqual(record[1], "audit, with, commas")
+        finally:
+            audit.LOG_FILE = original
+
+    def test_unopenable_log_file_is_not_fatal(self) -> None:
+        """An OSError while opening the log must be logged, never raised."""
+        original = audit.LOG_FILE
+        audit.LOG_FILE = "/nonexistent/directory/TomcatManager.csv"
+        try:
+            # Must not raise even though the directory does not exist.
+            audit.write_csv_log("should not crash the audit")
+        finally:
+            audit.LOG_FILE = original
+
+    def test_fstat_on_empty_file(self) -> None:
+        """Test that f.tell() returns 0 for a new empty file and header is written."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(_cleanup_tree, tmp)
+        log_file = os.path.join(tmp, "empty_test.csv")
+
+        # Create an empty file that will be opened with "a" mode
+        open(log_file, "w").close()
+
+        original = audit.LOG_FILE
+        audit.LOG_FILE = log_file
+        try:
+            audit.write_csv_log("test message")
+            with open(log_file, encoding="utf-8") as f:
+                content = f.read()
+            self.assertIn("Timestamp,Message", content)
+            self.assertIn("test message", content)
         finally:
             audit.LOG_FILE = original
 
