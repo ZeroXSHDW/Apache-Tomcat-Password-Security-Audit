@@ -1,42 +1,66 @@
 ---
-description: Test-Driven Development workflow (baseline | red | green | refactor | cycle)
+description: Enforce TDD workflow with 80%+ coverage
+agent: tdd-guide
+subtask: true
 ---
 
-Run this project's TDD workflow. Arguments: $ARGUMENTS
+# TDD Command
 
-## Parse the arguments
+Implement the following using strict test-driven development: $ARGUMENTS
 
-- First word is the **phase**: `baseline` (default when empty), `red`, `green`, `refactor`, or `cycle`.
-- `--filter=<pattern>` - restrict pytest with `-k <pattern>`.
-- `--verbose` - add `-vv` and show full tracebacks.
-- Remaining words are the **feature/bug description** (required for `red` and `cycle`).
+## TDD Cycle (MANDATORY)
 
-## How to run tests
+```
+RED → GREEN → REFACTOR → REPEAT
+```
 
-Use `python3` (there is no `python` alias in this environment):
+1. **RED**: Write a failing test FIRST
+2. **GREEN**: Write minimal code to pass the test
+3. **REFACTOR**: Improve code while keeping tests green
+4. **REPEAT**: Continue until feature complete
 
-- Full unit suite: `python3 -m pytest tests/unit/ -v --tb=short`
-- Filtered: `python3 -m pytest tests/unit/ -k <pattern> -v --tb=short`
+## Your Task
 
-`tests/Audit/unix/test_config_unix.py` is a lab integration harness that mutates a
-real Tomcat tree and is excluded from pytest collection on purpose - never run it
-as part of a TDD cycle. `tests/Audit/windows/` is PowerShell-only.
+### Step 1: Define Interfaces (SCAFFOLD)
+- Define TypeScript interfaces for inputs/outputs
+- Create function signature with `throw new Error('Not implemented')`
 
-## Phase behavior
+### Step 2: Write Failing Tests (RED)
+- Write tests that exercise the interface
+- Include happy path, edge cases, and error conditions
+- Run tests - verify they FAIL
 
-- **baseline** - run the full unit suite, report pass/fail counts. Change no code.
-- **red** - write a failing test in the matching `tests/unit/test_*.py` file for
-  the described behavior, run it, and show it failing for the *expected* reason.
-- **green** - implement the minimal change in `src/unix/Audit/python/` to make the
-  failing test pass, then rerun until green.
-- **refactor** - clean up implementation and tests while keeping the suite green;
-  rerun at the end to confirm.
-- **cycle** - perform red -> green -> refactor in order for the given description,
-  reporting the test result after each phase.
+### Step 3: Implement Minimal Code (GREEN)
+- Write just enough code to make tests pass
+- No premature optimization
+- Run tests - verify they PASS
 
-## Workflow rules (enforce strictly)
+### Step 4: Refactor (IMPROVE)
+- Extract constants, improve naming
+- Remove duplication
+- Run tests - verify they still PASS
 
-1. **Red first**: no implementation code before a failing test exists.
-2. **Minimal green**: write only enough code to pass the failing test.
-3. **Refactor freely** after green, but the suite must stay green.
-4. **No skipping**: phases complete in order; stop and report if a phase fails.
+### Step 5: Check Coverage
+- Target: 80% minimum
+- 100% for critical business logic
+- Add more tests if needed
+
+## Coverage Requirements
+
+| Code Type | Minimum |
+|-----------|---------|
+| Standard code | 80% |
+| Financial calculations | 100% |
+| Authentication logic | 100% |
+| Security-critical code | 100% |
+
+## Test Types to Include
+
+- **Unit Tests**: Individual functions
+- **Edge Cases**: Empty, null, max values, boundaries
+- **Error Conditions**: Invalid inputs, network failures
+- **Integration Tests**: API endpoints, database operations
+
+---
+
+**MANDATORY**: Tests must be written BEFORE implementation. Never skip the RED phase.

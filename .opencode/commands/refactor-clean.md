@@ -1,34 +1,102 @@
 ---
-description: Refactor & Cleanup workflow (baseline | red | green | refactor | cycle)
+description: Remove dead code and consolidate duplicates
+agent: refactor-cleaner
+subtask: true
 ---
 
-Run this project's refactor & cleanup workflow. Arguments: $ARGUMENTS
+# Refactor Clean Command
 
-## Parse the arguments
+Analyze and clean up the codebase: $ARGUMENTS
 
-- First word is the **phase**: `baseline` (default when empty), `red`, `green`, `refactor`, or `cycle`.
-- `--filter=<pattern>` - run pytest with `-k <pattern>`.
-- `--verbose` - add `-vv` and show full tracebacks.
-- Remaining words are the **feature/description** (required for `red`, `green`, and `cycle`).
+## Your Task
 
-## How to run tests
+1. **Detect dead code** using analysis tools
+2. **Identify duplicates** and consolidation opportunities
+3. **Safely remove** unused code with documentation
+4. **Verify** no functionality broken
 
-Use `python3`:
+## Detection Phase
 
-- Full unit suite: `python3 -m pytest tests/unit/ -v --tb=short`
-- Filtered: `python3 -m pytest tests/unit/ -k "<pattern>" -v --tb=short`
+### Run Analysis Tools
 
-## Phase behavior
+```bash
+# Find unused exports
+npx knip
 
-- **baseline** - run the full unit suite, report pass/fail counts. Change no code.
-- **red** - write a failing test (or detect a code smell / violation) in the matching `tests/unit/test_*.py` file for the described behavior, run it, and show it failing for the *expected* reason.
-- **green** - implement the minimal change in `src/unix/Audit/python/` or `src/windows/Audit/powershell/` to make the failing test pass, then rerun until green.
-- **refactor** - clean up implementation and tests while keeping the suite green; rerun at the end to confirm.
-- **cycle** - perform red -> green -> refactor in order for the given description, reporting the test result after each phase.
+# Find unused dependencies
+npx depcheck
 
-## Workflow rules (enforce strictly)
+# Find unused TypeScript exports
+npx ts-prune
+```
 
-1. **Red first**: no implementation code before a failing test exists (or a code smell is identified).
-2. **Minimal green**: write only enough code to pass the failing test.
-3. **Refactor freely** after green, but the suite must stay green.
-4. **No skipping**: phases complete in order; stop and report if a phase fails.
+### Manual Checks
+
+- Unused functions (no callers)
+- Unused variables
+- Unused imports
+- Commented-out code
+- Unreachable code
+- Unused CSS classes
+
+## Removal Phase
+
+### Before Removing
+
+1. **Search for usage** - grep, find references
+2. **Check exports** - might be used externally
+3. **Verify tests** - no test depends on it
+4. **Document removal** - git commit message
+
+### Safe Removal Order
+
+1. Remove unused imports first
+2. Remove unused private functions
+3. Remove unused exported functions
+4. Remove unused types/interfaces
+5. Remove unused files
+
+## Consolidation Phase
+
+### Identify Duplicates
+
+- Similar functions with minor differences
+- Copy-pasted code blocks
+- Repeated patterns
+
+### Consolidation Strategies
+
+1. **Extract utility function** - for repeated logic
+2. **Create base class** - for similar classes
+3. **Use higher-order functions** - for repeated patterns
+4. **Create shared constants** - for magic values
+
+## Verification
+
+After cleanup:
+
+1. `npm run build` - builds successfully
+2. `npm test` - all tests pass
+3. `npm run lint` - no new lint errors
+4. Manual smoke test - features work
+
+## Report Format
+
+```
+Dead Code Analysis
+==================
+
+Removed:
+- file.ts: functionName (unused export)
+- utils.ts: helperFunction (no callers)
+
+Consolidated:
+- formatDate() and formatDateTime() → dateUtils.format()
+
+Remaining (manual review needed):
+- oldComponent.tsx: potentially unused, verify with team
+```
+
+---
+
+**CAUTION**: Always verify before removing. When in doubt, ask or add `// TODO: verify usage` comment.
