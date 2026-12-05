@@ -21,7 +21,7 @@ The `coverage` tool measured statement coverage across the source code in `src/u
 
 ## Test Results
 
-All 194 unit tests passed across the following test files:
+All 190 unit tests passed across the following test files:
 
 - `tests/unit/test_account_hygiene.py`
 - `tests/unit/test_bash_generate_hash.sh`
@@ -29,7 +29,6 @@ All 194 unit tests passed across the following test files:
 - `tests/unit/test_main_audit.py`
 - `tests/unit/test_password_detection.py`
 - `tests/unit/test_security_parsing.py`
-- `tests/unit/test_xml_helpers.py`
 
 ## Coverage Report
 
