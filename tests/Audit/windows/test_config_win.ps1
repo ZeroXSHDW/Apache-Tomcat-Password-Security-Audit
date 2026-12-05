@@ -5,16 +5,8 @@
 #Requires -RunAsAdministrator
 
 # Log setup
-$LOG_FILE = "$env:TEMP\TestTomcatConfig.log"
-$LOG_DIR = "$env:TEMP"
-$LOG_FILE_PATH = Join-Path $LOG_DIR "TestTomcatConfig.log"
-$TIMESTAMP = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-$HOSTNAME = $env:COMPUTERNAME
-
-# Configure logging
-$ErrorActionPreference = "Stop"
-$LogFile = Join-Path $LOG_DIR "TestTomcatConfig.log"
-$LogCSV = Join-Path $LOG_DIR "TestTomcatConfig.csv"
+$LogFile = "$env:TEMP\TestTomcatConfig.log"
+$LogCSV = "$env:TEMP\TestTomcatConfig.csv"
 
 # Function to write log messages
 function Write-Log {

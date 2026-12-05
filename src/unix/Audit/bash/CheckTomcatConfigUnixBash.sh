@@ -225,7 +225,6 @@ get_tomcat_config_path() {
 detect_tomcat_version() {
     local tomcat_home="$1"
     local version_file="${tomcat_home}/RELEASE-NOTES"
-    local server_xml="${tomcat_home}/conf/server.xml"
     local catalina_jar="${tomcat_home}/lib/catalina.jar"
     local version="unknown"
     local full_version=""

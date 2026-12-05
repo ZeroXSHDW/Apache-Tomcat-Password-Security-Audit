@@ -3,18 +3,13 @@
 #
 # These utilities provide safe XML parsing, validation, and writing operations
 # for working with Tomcat configuration files (server.xml, tomcat-users.xml).
-
-"""Self-contained unit tests for Unix Tomcat config helpers.
-
-These do not require a Tomcat install for unit testing. The integration tests in
-`test_config_unix_test.py` still need a real Tomcat tree.
-"""
+#
+# Tests for these functions are in tests/unit/test_xml_helpers.py
 
 from __future__ import annotations
 
 import os
 import shutil
-import tempfile
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
@@ -136,48 +131,5 @@ def secure_write_xml(xml_file: str, xml_content: ET.ElementTree) -> bool:
         return False
 
 
-if __name__ == "__main__":
-    # Simple self-test
-    import unittest
-
-    class TestXmlHelpers(unittest.TestCase):
-        def test_validate_well_formed_xml(self) -> None:
-            with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "server.xml"
-                path.write_text(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    "<Server><Service/></Server>\n",
-                    encoding="utf-8",
-                )
-                self.assertTrue(validate_xml_structure(str(path)))
-
-        def test_reject_missing_xml_declaration(self) -> None:
-            with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "bad.xml"
-                path.write_text("<Server/>\n", encoding="utf-8")
-                self.assertFalse(validate_xml_structure(str(path)))
-
-        def test_reject_missing_file(self) -> None:
-            self.assertFalse(validate_xml_structure("/no/such/file.xml"))
-
-        def test_secure_parse_and_write_roundtrip(self) -> None:
-            with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "tomcat-users.xml"
-                path.write_text(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<tomcat-users><user username="a" password="x" roles="manager"/></tomcat-users>\n',
-                    encoding="utf-8",
-                )
-                tree = secure_parse_xml(str(path))
-                self.assertIsNotNone(tree)
-                root = tree.getroot()
-                user = root.find(".//user")
-                self.assertIsNotNone(user)
-                user.set("password", "hashedvalue")
-                self.assertTrue(secure_write_xml(str(path), tree))
-                again = secure_parse_xml(str(path))
-                self.assertEqual(
-                    again.getroot().find(".//user").get("password"), "hashedvalue"
-                )
-
-    unittest.main()
+# Module entry point - this is a test helper, not a standalone script.
+# Run tests via: python -m pytest tests/unit/test_xml_helpers.py
