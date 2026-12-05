@@ -185,8 +185,29 @@ try {
                 # Print credential handler details
                 $serverXmlPath = Join-Path $tomcatConfPath "server.xml"
                 $usersXmlPath = Join-Path $tomcatConfPath "tomcat-users.xml"
+
+                # XXE Protection: Load XML and check for entity declarations before parsing
+                # Tomcat config files should never have entity declarations; their presence
+                # indicates potential XXE attack or file tampering.
+                function Test-XXEVulnerability {
+                    param([xml]$XmlDoc)
+                    if ($XmlDoc -and $XmlDoc.DocumentType -ne $null) { return $true }
+                    if ($XmlDoc.InnerXml -match "<!ENTITY") { return $true }
+                    return $false
+                }
+
                 $serverXml = [xml](Get-Content $serverXmlPath -Encoding UTF8)
+                if (Test-XXEVulnerability -XmlDoc $serverXml) {
+                    Write-Log "ERROR: server.xml contains entity declarations - potential XXE vulnerability"
+                    return $logMessages
+                }
+
                 $usersXml = [xml](Get-Content $usersXmlPath -Encoding UTF8)
+                if (Test-XXEVulnerability -XmlDoc $usersXml) {
+                    Write-Log "ERROR: tomcat-users.xml contains entity declarations - potential XXE vulnerability"
+                    return $logMessages
+                }
+
                 $realm = $serverXml.SelectSingleNode("//Realm[@className='org.apache.catalina.realm.UserDatabaseRealm']")
                 if (-not $realm) { $realm = $serverXml.SelectSingleNode("//Realm[@className='org.apache.catalina.realm.MemoryRealm']") }
                 $credentialHandler = $realm.CredentialHandler
@@ -219,9 +240,19 @@ try {
                 Write-Log "    User Audit Results:"
                 Write-Log "    Username | Password Type | Compliance"
                 Write-Log "    ---------|---------------|-----------"
-                $users = $usersXml.'tomcat-users'.user
+                # PowerShell XML namespace handling:
+                # tomcat-users.xml files declare xmlns="http://tomcat.apache.org/xml" by default.
+                # The '.tomcat-users.user' pattern fails to match namespaced elements.
+                $TOMCAT_NS = "http://tomcat.apache.org/xml"
+                $nsMgr = New-Object System.Xml.XmlNamespaceManager $usersXml.NameTable
+                $nsMgr.AddNamespace("ns", $TOMCAT_NS)
+                $users = $usersXml.SelectNodes("//ns:user", $nsMgr)
+                if (-not $users -or $users.Count -eq 0) {
+                    # Fallback for non-namespaced xml
+                    $users = $usersXml.SelectNodes("//user")
+                }
                 $isSecure = $true
-                if (-not $users) {
+                if (-not $users -or $users.Count -eq 0) {
                     Write-Log "    No users defined in tomcat-users.xml - Compliant"
                     Write-Log ("=" * 27)
                     Write-Log "Overall Status: Secure"

@@ -166,7 +166,9 @@ HOSTNAME=$(hostname)
 INSTALL_PATH="/opt/tomcat"
 VERSION="9.0"
 USERNAME="tomcat"
-PASSWORD="s3cret"
+# SECURITY NOTE: Default password is intentionally weak for testing/demo purposes only.
+# Production deployments MUST override with -w/--password flag with a strong password.
+PASSWORD="CHANGE_ME_At Least 12 Characters!"
 ROLES="manager,admin"
 INSTALL_SERVICE=true
 CONFIGURE_FIREWALL=true
@@ -345,7 +347,7 @@ generate_hash() {
     local algorithm
     local iterations
     local salt_length
-    
+
     if [ "$version" = "7.0" ]; then
         algorithm="SHA-256"
     else
@@ -353,21 +355,18 @@ generate_hash() {
         iterations="10000"
         salt_length="16"
     fi
-    
-    # Build command
-    local cmd="env JAVA_HOME=\"$JAVA_HOME\" PATH=\"$PATH\" $digest_script -a $algorithm"
-    [ -n "$iterations" ] && cmd="$cmd -i $iterations"
-    [ -n "$salt_length" ] && cmd="$cmd -s $salt_length"
-    cmd="$cmd '$password'"
-    
-    # Run digest.sh
+
+    # SECURITY: Build args array and execute directly without 'eval'
+    # Password is passed as a separate array element, never interpolated into a command string.
+    # This prevents command injection via malicious password input (e.g., '; rm -rf / #).
+    # The digest.sh script expects password as the final argument.
     local result
-    result=$(eval $cmd)
+    result=$("$digest_script" -a "$algorithm" ${iterations:+-i "$iterations"} ${salt_length:+-s "$salt_length"} "$password" 2>/dev/null)
     if [[ "$result" =~ [0-9a-fA-F:]+$ ]]; then
         echo "${BASH_REMATCH[0]}"
         return 0
     fi
-    
+
     write_log "Failed to generate hash" "ERROR"
     return 1
 }

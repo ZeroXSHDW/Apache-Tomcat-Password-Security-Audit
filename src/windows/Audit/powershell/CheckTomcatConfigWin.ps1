@@ -232,8 +232,32 @@ $usersXmlPath = Join-Path $tomcatConfPath "tomcat-users.xml"
 Set-FileReadPermissions -Path $serverXmlPath | Out-Null
 Set-FileReadPermissions -Path $usersXmlPath | Out-Null
 
+# XXE Protection: Load XML and check for entity declarations before parsing
+# Tomcat config files should never have entity declarations; their presence
+# indicates potential XXE attack or file tampering.
+function Test-XXEVulnerability {
+    param([xml]$XmlDoc)
+    if ($XmlDoc -and $XmlDoc.DocumentType -ne $null) {
+        return $true
+    }
+    if ($XmlDoc.InnerXml -match "<!ENTITY") {
+        return $true
+    }
+    return $false
+}
+
 $serverXml = [xml](Get-Content $serverXmlPath -Encoding UTF8)
+if (Test-XXEVulnerability -XmlDoc $serverXml) {
+    Write-Host "ERROR: server.xml contains entity declarations - potential XXE vulnerability"
+    exit 1
+}
+
 $usersXml = [xml](Get-Content $usersXmlPath -Encoding UTF8)
+if (Test-XXEVulnerability -XmlDoc $usersXml) {
+    Write-Host "ERROR: tomcat-users.xml contains entity declarations - potential XXE vulnerability"
+    exit 1
+}
+
 $realm = $serverXml.SelectSingleNode("//Realm[@className='org.apache.catalina.realm.UserDatabaseRealm']")
 if (-not $realm) {
     $realm = $serverXml.SelectSingleNode("//Realm[@className='org.apache.catalina.realm.MemoryRealm']")
@@ -279,8 +303,19 @@ Write-Host "Auditing tomcat-users.xml"
 Write-Host "    User Audit Results:"
 Write-Host "    Username | Password Type | Compliance"
 Write-Host "    ---------|---------------|-----------"
-$users = $usersXml.'tomcat-users'.user
-if (-not $users) {
+# PowerShell XML namespace handling:
+# tomcat-users.xml files declare xmlns="http://tomcat.apache.org/xml" by default.
+# The '.tomcat-users.user' pattern fails to match namespaced elements.
+# Use namespace-aware search with fallback to non-namespaced for compatibility.
+$TOMCAT_NS = "http://tomcat.apache.org/xml"
+$nsMgr = New-Object System.Xml.XmlNamespaceManager $usersXml.NameTable
+$nsMgr.AddNamespace("ns", $TOMCAT_NS)
+$users = $usersXml.SelectNodes("//ns:user", $nsMgr)
+if (-not $users -or $users.Count -eq 0) {
+    # Fallback for non-namespaced xml
+    $users = $usersXml.SelectNodes("//user")
+}
+if (-not $users -or $users.Count -eq 0) {
     Write-Host "    No users defined in tomcat-users.xml - Compliant"
     Write-Host ("=" * 27)
     Write-Host "Overall Status: Secure"

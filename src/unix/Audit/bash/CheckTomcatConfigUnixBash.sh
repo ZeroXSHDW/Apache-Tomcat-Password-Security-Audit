@@ -39,6 +39,7 @@ ensure_log_file() {
 
 # Append one RFC 4180 CSV record ("$1" is the raw message; embedded double
 # quotes are doubled so a crafted message cannot inject extra CSV fields).
+# SECURITY: Re-check for symlink before each write to mitigate TOCTOU race.
 append_csv_log() {
     local combined_message
     combined_message=$(IFS="; "; echo "${log_messages[*]}")
@@ -46,6 +47,14 @@ append_csv_log() {
     log_entry="$1,\"${combined_message//\"/\"\"}\""
     if [ -z "$LOG_FILE" ]; then
         return 0
+    fi
+    # TOCTOU mitigation: verify the file is still a regular file (not a symlink)
+    # before each write. An attacker with write access to /tmp could replace the
+    # file with a symlink between the ensure_log_file check and this append.
+    if [ -L "$LOG_FILE" ]; then
+        printf "Error: Log file %s changed to symlink during execution. Refusing to write.\n" "$LOG_FILE" >&2
+        logger -t TomcatAudit "Error: Log file $LOG_FILE changed to symlink"
+        return 1
     fi
     if ! echo "$log_entry" >> "$LOG_FILE" 2>/dev/null; then
         printf "Error: Cannot write to %s.\n" "$LOG_FILE" >&2
@@ -165,11 +174,22 @@ get_tomcat_config_path() {
         done
     fi
 
-    # Fallback to find command
+    # Fallback to find command - restricted to common Tomcat roots
+    # NOTE: Searching "/opt", "/usr/local", "/usr" is much faster than "find /"
+    # which can take minutes on large filesystems. This fallback is only used
+    # as a last resort when no configuration is found in common paths.
     if [ -z "$conf_path" ]; then
         write_log "No Tomcat configuration found in common paths, attempting to locate server.xml..."
-        local found_path
-        found_path=$(find / -type f -path "*/conf/server.xml" 2>/dev/null | head -n 1)
+        local search_roots=("/opt" "/usr/local" "/usr" "/home")
+        local found_path=""
+        for root in "${search_roots[@]}"; do
+            if [ -d "$root" ]; then
+                found_path=$(find "$root" -type f -path "*/conf/server.xml" 2>/dev/null | head -n 1)
+                if [ -n "$found_path" ]; then
+                    break
+                fi
+            fi
+        done
         if [ -n "$found_path" ]; then
             conf_path=$(dirname "$found_path")
             if [ -f "$conf_path/tomcat-users.xml" ]; then

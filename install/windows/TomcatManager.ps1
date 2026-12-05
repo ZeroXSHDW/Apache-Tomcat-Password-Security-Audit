@@ -7,10 +7,14 @@ param(
     [string]$Action = $null,
     [string]$TomcatVersion = $null,
     [string]$Username = "tomcat",
-    [string]$Password = "s3cretP@ssw0rd!",
+    [string]$Password = "CHANGE_ME_At Least 12 Characters!",
     [string]$Roles = "manager-gui,admin-gui",
     [string]$StartMode = "service"  # 'service' (default) or 'bat'
 )
+
+# SECURITY NOTE: The default password is intentionally weak to force users to set a strong password.
+# Always specify -Password when installing, or be prepared to change it immediately after installation.
+# This is a test/example default - production systems MUST override this.
 
 # Fallback: support positional arguments for backward compatibility
 if (-not $Action -and $args.Count -ge 1) {

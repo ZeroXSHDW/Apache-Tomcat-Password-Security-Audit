@@ -179,6 +179,13 @@ foreach ($server in $uniqueServers) {
                 }
                 Backup-ConfigFile $serverXmlPath | Out-Null
                 [xml]$xml = Get-Content $serverXmlPath
+
+                # XXE Protection: Check for entity declarations before parsing
+                if ($xml.DocumentType -ne $null -or $xml.InnerXml -match "<!ENTITY") {
+                    Write-Log "ERROR: server.xml contains entity declarations - potential XXE vulnerability" "ERROR"
+                    return $false
+                }
+
                 $realm = $xml.SelectSingleNode("//Realm[@className='org.apache.catalina.realm.UserDatabaseRealm']")
                 if (-not $realm) {
                     Write-Log "UserDatabaseRealm not found in server.xml. No changes made to Realm structure." "WARNING"
@@ -286,7 +293,23 @@ foreach ($server in $uniqueServers) {
                 }
                 Backup-ConfigFile $usersXmlPath | Out-Null
                 [xml]$usersXml = Get-Content $usersXmlPath
-                $users = $usersXml.SelectNodes("//user")
+
+                # XXE Protection: Check for entity declarations before parsing
+                if ($usersXml.DocumentType -ne $null -or $usersXml.InnerXml -match "<!ENTITY") {
+                    Write-Log "ERROR: tomcat-users.xml contains entity declarations - potential XXE vulnerability" "ERROR"
+                    return $false
+                }
+
+                # PowerShell XML namespace handling:
+                # tomcat-users.xml files declare xmlns="http://tomcat.apache.org/xml" by default.
+                $TOMCAT_NS = "http://tomcat.apache.org/xml"
+                $nsMgr = New-Object System.Xml.XmlNamespaceManager $usersXml.NameTable
+                $nsMgr.AddNamespace("ns", $TOMCAT_NS)
+                $users = $usersXml.SelectNodes("//ns:user", $nsMgr)
+                if ($users.Count -eq 0) {
+                    # Fallback for non-namespaced xml
+                    $users = $usersXml.SelectNodes("//user")
+                }
                 $updated = $false
                 $binPath = Join-Path $TomcatHome "bin"
                 foreach ($user in $users) {

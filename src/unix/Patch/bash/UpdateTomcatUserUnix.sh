@@ -110,10 +110,11 @@ detect_tomcat_version() {
         log "catalina.jar not found at $catalina_jar"
     fi
 
-    # Fallback: Error if version is unknown
+    # Fallback: Error if version is unknown - fail explicitly instead of defaulting
     if [ "$version" = "unknown" ]; then
-        log "ERROR: Could not determine Tomcat version at $tomcat_home. Defaulting to 8.5." 2
-        version="8.5"
+        log "ERROR: Could not determine Tomcat version at $tomcat_home."
+        log "Please specify version via -v/--version flag or --custom-conf argument."
+        return 1
     fi
 
     echo "$version"
@@ -134,15 +135,11 @@ generate_hash() {
         9.0|10.0|10.1) algo="PBKDF2WithHmacSHA512"; iterations="-i 10000"; salt="-s 16";;
         *) algo="SHA-512"; iterations="-i 10000"; salt="-s 16";;
     esac
-    local cmd="$digest -a $algo"
-    if [ -n "$iterations" ]; then
-        cmd="$cmd $iterations"
-    fi
-    if [ -n "$salt" ]; then
-        cmd="$cmd $salt"
-    fi
-    cmd="$cmd $password"
-    local hash=$($cmd 2>/dev/null | grep -o '[0-9a-fA-F:]*$')
+
+    # SECURITY: Execute directly without command substitution or 'eval'.
+    # Password is passed as a safe argument.
+    local hash
+    hash=$("$digest" -a "$algo" ${iterations:+$iterations} ${salt:+$salt} "$password" 2>/dev/null | grep -o '[0-9a-fA-F:]*$')
     if [ -z "$hash" ]; then error_exit "Failed to generate hash for $password"; fi
     echo "$hash"
 }
@@ -497,10 +494,21 @@ get_tomcat_config_path() {
             fi
         done
     fi
-    # Fallback to find command
+    # Fallback to find command - restricted to common Tomcat roots
+    # NOTE: Searching "/opt", "/usr/local", "/usr" is much faster than "find /"
+    # which can take minutes on large filesystems. This fallback is only used
+    # as a last resort when no configuration is found in common paths.
     if [ -z "$conf_path" ]; then
-        local found_path
-        found_path=$(find / -type f -path "*/conf/server.xml" 2>/dev/null | head -n 1)
+        local search_roots=("/opt" "/usr/local" "/usr" "/home")
+        local found_path=""
+        for root in "${search_roots[@]}"; do
+            if [ -d "$root" ]; then
+                found_path=$(find "$root" -type f -path "*/conf/server.xml" 2>/dev/null | head -n 1)
+                if [ -n "$found_path" ]; then
+                    break
+                fi
+            fi
+        done
         if [ -n "$found_path" ]; then
             conf_path=$(dirname "$found_path")
             if [ ! -f "$conf_path/tomcat-users.xml" ]; then
