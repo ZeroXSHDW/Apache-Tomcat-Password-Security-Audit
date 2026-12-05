@@ -29,7 +29,11 @@ Repository = "https://github.com/ZeroXSHDW/Apache-Tomcat-Password-Security-Audit
 Documentation = "https://github.com/ZeroXSHDW/Apache-Tomcat-Password-Security-Audit#readme"
 
 [project.scripts]
-tomcat-audit = "CheckTomcatConfigUnix:main"
+tomcat-audit = "unix.Audit.python.CheckTomcatConfigUnix:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["unix*"]
 
 [tool.ruff]
 target-version = "py310"
