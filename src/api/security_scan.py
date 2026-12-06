@@ -153,7 +153,7 @@ def run_security_scan(
 
     # Find Tomcat configuration
     if config_path:
-        conf_path = config_path
+        conf_path: str = config_path
         if not os.path.exists(conf_path):
             result.error = f"Configuration path not found: {config_path}"
             return result
@@ -164,7 +164,7 @@ def run_security_scan(
             result.error = f"tomcat-users.xml not found at {config_path}"
             return result
     else:
-        conf_path = find_tomcat_config()
+        conf_path = find_tomcat_config() or ""
 
     if not conf_path:
         result.error = "Could not locate Tomcat configuration directory. " \

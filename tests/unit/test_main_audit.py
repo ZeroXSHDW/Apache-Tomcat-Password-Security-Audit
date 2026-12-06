@@ -1011,3 +1011,22 @@ class TestAdditionalComplianceScenarios:
         user = UserInfo(username="test", password="x", roles="r")
         result = check_config_compliance("7.0", config, user)
         assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+
+class TestCheckTomcatConfigUnixMainFunction(unittest.TestCase):
+    """Test main() entry point for command-line usage."""
+
+    def test_main_function_exists(self):
+        """Test main function is importable."""
+        from CheckTomcatConfigUnix import main
+
+        assert callable(main)
+
+    def test_main_function_signature(self):
+        """Test main function has correct signature."""
+        from CheckTomcatConfigUnix import main
+        import inspect
+
+        sig = inspect.signature(main)
+        # main() takes no required parameters
+        assert len(sig.parameters) == 0

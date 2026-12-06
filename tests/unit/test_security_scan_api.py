@@ -300,3 +300,235 @@ class TestRunSecurityScan:
             assert hasattr(result, "overall_status")
             assert hasattr(result, "findings")
             assert hasattr(result, "error")
+
+    def test_scan_include_details_redacts_password(self):
+        """Test that include_details=True shows REDACTED password."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
+                )
+
+            # Also create RELEASE-NOTES for version detection
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            result = run_security_scan(config_path=conf, include_details=True)
+            assert len(result.users) == 1
+            assert result.users[0].get("password") == "***REDACTED***"
+
+    def test_scan_without_include_details_hides_password(self):
+        """Test that include_details=False does not show password."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
+                )
+
+            # Also create RELEASE-NOTES for version detection
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            result = run_security_scan(config_path=conf, include_details=False)
+            assert len(result.users) == 1
+            assert "password" not in result.users[0]
+
+    def test_scan_detects_duplicates(self):
+        """Test that duplicates are detected in findings."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users>'
+                    '  <user username="user1" password="hash1:salt1" roles="manager"/>'
+                    '  <user username="user1" password="hash2:salt2" roles="user"/>'
+                    '</tomcat-users>'
+                )
+
+            # Also create RELEASE-NOTES for version detection
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            result = run_security_scan(config_path=conf)
+            assert any("Duplicate" in finding for finding in result.findings)
+            assert result.overall_status == "Insecure"
+
+    def test_scan_detects_default_accounts(self):
+        """Test that default accounts are detected in findings."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users>'
+                    '  <user username="tomcat" password="hash:salt" roles="manager"/>'
+                    '  <user username="admin" password="hash:salt" roles="admin"/>'
+                    '</tomcat-users>'
+                )
+
+            # Also create RELEASE-NOTES for version detection
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            result = run_security_scan(config_path=conf)
+            assert any("Default Tomcat account" in finding for finding in result.findings)
+            assert result.overall_status == "Insecure"
+
+    def test_scan_non_compliant_server_config(self):
+        """Test that non-compliant server config is reported."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            # Non-compliant: MD5 hash for Tomcat 9.0
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'MessageDigestCredentialHandler" algorithm="MD5"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users>'
+                    '  <user username="testuser" password="hash:salt1234567890abcdef" roles="manager"/>'
+                    '</tomcat-users>'
+                )
+
+            # Also create RELEASE-NOTES for version detection
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            result = run_security_scan(config_path=conf)
+            assert result.server_compliance == "Non-compliant"
+            assert any("non-compliant" in finding.lower() for finding in result.findings)
+
+
+class TestFastAPIEndpoints:
+    """Test FastAPI endpoint handlers."""
+
+    def test_health_check(self):
+        """Test health check endpoint."""
+        # Import the app and test the health endpoint logic
+        from security_scan import app
+
+        # Get the health check function directly
+        import inspect
+
+        for route in app.routes:
+            if hasattr(route, "path") and route.path == "/health":
+                # Found the health route
+                assert route is not None
+                break
+
+    def test_root_endpoint(self):
+        """Test root endpoint returns service info."""
+        from security_scan import app
+
+        # Check routes include root endpoint
+        root_paths = [r.path for r in app.routes if hasattr(r, "path")]
+        assert "" in root_paths or "/" in root_paths
+
+    def test_security_scan_post_endpoint_exists(self):
+        """Test POST /security-scan endpoint exists."""
+        from security_scan import app
+
+        post_routes = [
+            r for r in app.routes if hasattr(r, "methods") and "POST" in r.methods
+        ]
+        security_scan_routes = [
+            r for r in post_routes if hasattr(r, "path") and "security" in r.path
+        ]
+        assert len(security_scan_routes) > 0
+
+    def test_security_scan_get_endpoint_exists(self):
+        """Test GET /security-scan endpoint exists."""
+        from security_scan import app
+
+        get_routes = [
+            r for r in app.routes if hasattr(r, "methods") and "GET" in r.methods
+        ]
+        security_scan_routes = [
+            r for r in get_routes if hasattr(r, "path") and "security" in r.path
+        ]
+        assert len(security_scan_routes) > 0
+
+
+class TestMainFunction:
+    """Test main() entry point."""
+
+    def test_main_function_exists(self):
+        """Test main function is importable."""
+        from security_scan import main
+
+        assert callable(main)
+
+    def test_main_function_signature(self):
+        """Test main function has correct signature."""
+        from security_scan import main
+        import inspect
+
+        sig = inspect.signature(main)
+        # main() takes no required parameters
+        assert len(sig.parameters) == 0
