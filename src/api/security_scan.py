@@ -10,16 +10,16 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Any
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 # FastAPI is optional - only available when installed
 try:
     from fastapi import FastAPI, HTTPException
-    from fastapi.responses import JSONResponse
     from pydantic import BaseModel, Field
+
     FASTAPI_AVAILABLE = True
 except ImportError:
     FASTAPI_AVAILABLE = False

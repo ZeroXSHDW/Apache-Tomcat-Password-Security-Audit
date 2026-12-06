@@ -1024,8 +1024,9 @@ class TestCheckTomcatConfigUnixMainFunction(unittest.TestCase):
 
     def test_main_function_signature(self):
         """Test main function has correct signature."""
-        from CheckTomcatConfigUnix import main
         import inspect
+
+        from CheckTomcatConfigUnix import main
 
         sig = inspect.signature(main)
         # main() takes no required parameters

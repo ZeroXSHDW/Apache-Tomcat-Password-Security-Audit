@@ -15,13 +15,14 @@ sys.path.insert(
         os.path.dirname(__file__), "..", "..", "src", "api"
     ),
 )
+from fastapi.testclient import TestClient
+
 from security_scan import (
-    SecurityScanResult,
     ScanRequest,
     ScanResponse,
+    SecurityScanResult,
     run_security_scan,
 )
-from fastapi.testclient import TestClient
 
 
 class TestSecurityScanResult:
@@ -440,9 +441,6 @@ class TestFastAPIEndpoints:
         """Test health check endpoint."""
         from security_scan import app
 
-        # Get the health check function directly
-        import inspect
-
         for route in app.routes:
             if hasattr(route, "path") and route.path == "/health":
                 # Found the health route
@@ -716,8 +714,9 @@ class TestMainFunction:
 
     def test_main_function_signature(self):
         """Test main function has correct signature."""
-        from security_scan import main
         import inspect
+
+        from security_scan import main
 
         sig = inspect.signature(main)
         # main() takes no required parameters
