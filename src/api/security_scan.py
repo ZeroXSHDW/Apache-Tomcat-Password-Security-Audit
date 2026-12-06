@@ -13,10 +13,7 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    pass
+from typing import Any  # TYPE_CHECKING removed - unused import
 
 # FastAPI is optional - only available when installed
 try:
@@ -27,30 +24,30 @@ try:
 except ImportError:
     FASTAPI_AVAILABLE = False
     # Create stub classes for when FastAPI is not installed
-    class FastAPI:
+    # mycryptography-stub classes - these are only used when fastapi is not available
+    class FastAPI:  # type: ignore[no-redef]
         """Stub for FastAPI when not installed."""
 
         def __init__(self, **kwargs: Any) -> None: ...
         def post(self, path: str, **kwargs: Any) -> None: ...
         def get(self, path: str, **kwargs: Any) -> None: ...
 
-    class BaseModel:
+    class BaseModel:  # type: ignore[no-redef]
         """Stub for Pydantic BaseModel when not installed."""
 
-        def model_post_init(self, __context):
-            return None  # type: ignore[method-assign]
+        def model_post_init(self, __context: Any) -> None: ...
 
-    class Field:
+    class Field:  # type: ignore[no-redef]
         """Stub for Pydantic Field when not installed."""
 
         def __init__(self, default: Any = ..., description: str = "", **kwargs: Any) -> None: ...
 
-    class JSONResponse:
+    class JSONResponse:  # type: ignore[no-redef]
         """Stub for JSONResponse when not installed."""
 
         def __init__(self, content: Any, status_code: int = 200) -> None: ...
 
-    class HTTPException(Exception):
+    class HTTPException(Exception):  # type: ignore[no-redef]
         """Stub for HTTPException when not installed."""
 
         def __init__(self, status_code: int, detail: str = "") -> None: ...
@@ -316,7 +313,7 @@ if FASTAPI_AVAILABLE:
                 message=message,
             )
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}") from e
 
     @app.get("/security-scan", response_model=ScanResponse, tags=["Security"])
     async def security_scan_get(config_path: str | None = None) -> ScanResponse:
@@ -337,7 +334,7 @@ if FASTAPI_AVAILABLE:
                 message=message,
             )
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}") from e
 
     @app.get("/health", tags=["Health"])
     async def health_check() -> dict[str, str]:

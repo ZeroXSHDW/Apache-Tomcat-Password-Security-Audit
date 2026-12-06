@@ -1,0 +1,3 @@
+[console_scripts]
+tomcat-audit = unix.Audit.python.CheckTomcatConfigUnix:main
+tomcat-security-scan-api = api.security_scan:main
