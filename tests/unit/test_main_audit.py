@@ -1234,3 +1234,247 @@ class TestCheckTomcatConfigUnixMainFunction(unittest.TestCase):
         sig = inspect.signature(main)
         # main() takes no required parameters
         assert len(sig.parameters) == 0
+
+
+class TestCatalinaJarVersionDetection(unittest.TestCase):
+    """Test Tomcat version detection from catalina.jar manifest."""
+
+    def test_catalina_jar_with_valid_manifest(self):
+        """Test version detection from catalina.jar with valid manifest."""
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
+            os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
+
+            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+                manifest_content = (
+                    "Manifest-Version: 1.0\n"
+                    "Implementation-Title: Apache Tomcat\n"
+                    "Implementation-Version: 9.0.85\n"
+                    "Implementation-Vendor: Apache Software Foundation\n"
+                )
+                zf.writestr("META-INF/MANIFEST.MF", manifest_content)
+
+            result = detect_tomcat_version(tmp)
+            assert result == "9.0", f"Expected 9.0, got {result}"
+
+    def test_catalina_jar_with_101_version(self):
+        """Test version detection from catalina.jar with 10.1 version."""
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
+            os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
+
+            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+                manifest_content = (
+                    "Manifest-Version: 1.0\n"
+                    "Implementation-Title: Apache Tomcat\n"
+                    "Implementation-Version: 10.1.42\n"
+                    "Implementation-Vendor: Apache Software Foundation\n"
+                )
+                zf.writestr("META-INF/MANIFEST.MF", manifest_content)
+
+            result = detect_tomcat_version(tmp)
+            assert result == "10.1", f"Expected 10.1, got {result}"
+
+    def test_catalina_jar_unreadable_fallback(self):
+        """Test version detection falls back when catalina.jar is unreadable."""
+        with tempfile.TemporaryDirectory() as tmp:
+            catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
+            os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
+
+            # Create a file that can't be processed as a zip
+            with open(catalina_jar, 'w') as f:
+                f.write("Not a valid jar file")
+
+            result = detect_tomcat_version(tmp)
+            # Should fall through and return None
+            assert result is None, f"Expected None for invalid jar, got {result}"
+
+    def test_catalina_jar_with_no_implementation_version(self):
+        """Test version detection when catalina.jar has no Implementation-Version."""
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
+            os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
+
+            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+                manifest_content = (
+                    "Manifest-Version: 1.0\n"
+                    "Implementation-Title: Apache Tomcat\n"
+                    "Implementation-Vendor: Apache Software Foundation\n"
+                )
+                zf.writestr("META-INF/MANIFEST.MF", manifest_content)
+
+            result = detect_tomcat_version(tmp)
+            assert result is None, f"Expected None when no version in manifest, got {result}"
+
+
+class TestFindTomcatConfigFallback(unittest.TestCase):
+    """Test fallback search through _SEARCH_ROOTS."""
+
+    def test_fallback_search_finds_config(self):
+        """Test fallback search finds config in search roots."""
+        with tempfile.TemporaryDirectory() as tmp:
+            # Create a structure under a search root
+            # We'll use a subdirectory of tmp that simulates /opt/tomcat/conf
+            opt_tomcat_conf = os.path.join(tmp, "opt", "tomcat", "conf")
+            os.makedirs(opt_tomcat_conf)
+
+            with open(os.path.join(opt_tomcat_conf, "server.xml"), "w") as f:
+                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+            with open(os.path.join(opt_tomcat_conf, "tomcat-users.xml"), "w") as f:
+                f.write('<?xml version="1.0"?><tomcat-users/>')
+
+            # We need to patch _SEARCH_ROOTS to include our tmp
+            import CheckTomcatConfigUnix
+            original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
+            try:
+                CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
+                result = CheckTomcatConfigUnix.find_tomcat_config()
+                assert result == opt_tomcat_conf, f"Expected {opt_tomcat_conf}, got {result}"
+            finally:
+                CheckTomcatConfigUnix._SEARCH_ROOTS = original_search_roots
+
+    def test_fallback_search_skips_non_conf_dirs(self):
+        """Test fallback search only looks in 'conf' directories."""
+        with tempfile.TemporaryDirectory() as tmp:
+            # Create structure with conf directory
+            conf_dir = os.path.join(tmp, "conf")
+            os.makedirs(conf_dir)
+
+            with open(os.path.join(conf_dir, "server.xml"), "w") as f:
+                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+            with open(os.path.join(conf_dir, "tomcat-users.xml"), "w") as f:
+                f.write('<?xml version="1.0"?><tomcat-users/>')
+
+            import CheckTomcatConfigUnix
+            original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
+            try:
+                CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
+                result = CheckTomcatConfigUnix.find_tomcat_config()
+                assert result == conf_dir, f"Expected {conf_dir}, got {result}"
+            finally:
+                CheckTomcatConfigUnix._SEARCH_ROOTS = original_search_roots
+
+    def test_fallback_search_skips_non_tomcat_dirs(self):
+        """Test fallback search ignores directories without server.xml and tomcat-users.xml."""
+        with tempfile.TemporaryDirectory() as tmp:
+            # Create a conf directory missing one file
+            conf_dir = os.path.join(tmp, "conf")
+            os.makedirs(conf_dir)
+
+            with open(os.path.join(conf_dir, "server.xml"), "w") as f:
+                f.write('<?xml version="1.0"?><Server><Service/></Server>')
+            # Missing tomcat-users.xml
+
+            import CheckTomcatConfigUnix
+            original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
+            try:
+                CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
+                result = CheckTomcatConfigUnix.find_tomcat_config()
+                assert result is None, f"Expected None when files missing, got {result}"
+            finally:
+                CheckTomcatConfigUnix._SEARCH_ROOTS = original_search_roots
+
+
+class TestOpenLogFileEdgeCases(unittest.TestCase):
+    """Test _open_log_file edge cases."""
+
+    def test_open_log_file_without_nofollow(self):
+        """Test _open_log_file when O_NOFOLLOW is not available."""
+        import CheckTomcatConfigUnix
+        import os
+
+        # Save original
+        original_nofollow = getattr(os, "O_NOFOLLOW", None)
+        original_log_file = CheckTomcatConfigUnix.LOG_FILE
+
+        try:
+            # Remove O_NOFOLLOW to simulate platform without it
+            if hasattr(os, "O_NOFOLLOW"):
+                delattr(os, "O_NOFOLLOW")
+
+            with tempfile.TemporaryDirectory() as tmp:
+                log_file = os.path.join(tmp, "test.csv")
+                CheckTomcatConfigUnix.LOG_FILE = log_file
+
+                # Should not raise
+                CheckTomcatConfigUnix.write_csv_log("Test message")
+
+                with open(log_file) as f:
+                    content = f.read()
+                assert "Test message" in content
+        finally:
+            # Restore
+            CheckTomcatConfigUnix.LOG_FILE = original_log_file
+            if original_nofollow is not None:
+                os.O_NOFOLLOW = original_nofollow
+
+    def test_write_csv_log_with_newline_in_message(self):
+        """Test write_csv_log handles newlines in message (creates multiple lines)."""
+        import CheckTomcatConfigUnix
+
+        original_log_file = CheckTomcatConfigUnix.LOG_FILE
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                log_file = os.path.join(tmp, "test.csv")
+                CheckTomcatConfigUnix.LOG_FILE = log_file
+
+                CheckTomcatConfigUnix.write_csv_log("Line 1\nLine 2\nLine 3")
+
+                with open(log_file) as f:
+                    content = f.read()
+
+                # The current implementation writes newlines as actual newlines
+                # This is expected behavior - the message is quoted but newlines
+                # in the message become actual line breaks
+                lines = content.strip().split("\n")
+                # Header + 3 lines (one for each line in the message)
+                assert len(lines) == 4
+                assert "Line 1" in content
+                assert "Line 2" in content
+                assert "Line 3" in content
+        finally:
+            CheckTomcatConfigUnix.LOG_FILE = original_log_file
+
+
+class TestDetectPasswordTypeEdgeCases(unittest.TestCase):
+    """Additional edge case tests for detect_password_type."""
+
+    def test_hash_32_with_colon_short_salt(self):
+        """Test 32-char hash with short salt is Salted_MD5."""
+        type_, secure = detect_password_type("8208b5051cdd2b35cfba7f0b70b57e7f:1234")
+        assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
+        assert secure is False
+
+    def test_hash_33_with_colon_short_salt(self):
+        """Test 33-char hash with short salt is Salted_PBKDF2 (not secure)."""
+        type_, secure = detect_password_type("4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234")
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is False
+
+    def test_hash_64_with_colon_15_salt(self):
+        """Test 64-char hash with 15-char salt is Salted_PBKDF2 (not secure)."""
+        type_, secure = detect_password_type(
+            "94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcde"
+        )
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is False
+
+    def test_hash_64_with_colon_16_salt(self):
+        """Test 64-char hash with 16-char salt is Salted_PBKDF2 (secure)."""
+        type_, secure = detect_password_type(
+            "94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcdef"
+        )
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is True
+
+    def test_hash_40_with_colon_16_salt(self):
+        """Test 40-char hash (SHA1) with 16-char salt is Salted_PBKDF2 (secure)."""
+        type_, secure = detect_password_type(
+            "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6:1234567890abcdef"
+        )
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is True
