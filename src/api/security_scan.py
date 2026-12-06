@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import os
 import sys
+from typing import Any
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any  # TYPE_CHECKING removed - unused import
 
 # FastAPI is optional - only available when installed
 try:
@@ -23,37 +23,6 @@ try:
     FASTAPI_AVAILABLE = True
 except ImportError:
     FASTAPI_AVAILABLE = False
-    # Create stub classes for when FastAPI is not installed
-    # mycryptography-stub classes - these are only used when fastapi is not available
-    class FastAPI:  # type: ignore[no-redef]
-        """Stub for FastAPI when not installed."""
-
-        def __init__(self, **kwargs: Any) -> None: ...
-        def post(self, path: str, **kwargs: Any) -> None: ...
-        def get(self, path: str, **kwargs: Any) -> None: ...
-
-    class BaseModel:  # type: ignore[no-redef]
-        """Stub for Pydantic BaseModel when not installed."""
-
-        def model_post_init(self, __context: Any) -> None: ...
-
-    class Field:  # type: ignore[no-redef]
-        """Stub for Pydantic Field when not installed."""
-
-        def __init__(self, default: Any = ..., description: str = "", **kwargs: Any) -> None: ...
-
-    class JSONResponse:  # type: ignore[no-redef]
-        """Stub for JSONResponse when not installed."""
-
-        def __init__(self, content: Any, status_code: int = 200) -> None: ...
-
-    class HTTPException(Exception):  # type: ignore[no-redef]
-        """Stub for HTTPException when not installed."""
-
-        def __init__(self, status_code: int, detail: str = "") -> None: ...
-
-# Add parent directory to path for imports
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "Audit", "python"))
 
 from CheckTomcatConfigUnix import (
     UserInfo,

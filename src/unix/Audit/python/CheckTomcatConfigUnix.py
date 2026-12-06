@@ -57,48 +57,49 @@ TOMCAT_USERS_NS = "http://tomcat.apache.org/xml"
 
 # Tomcat version-specific compliance requirements
 # secure_algorithm: Whether the default algorithm for this version meets security requirements
+# Versions 8.5, 10.0, and 10.1 share identical requirements (SHA-512 / MessageDigestCredentialHandler)
 VERSION_COMPLIANCE: dict[str, dict[str, str | int]] = {
     "7.0": {
         "credential_handler": MESSAGE_DIGEST_HANDLER,
         "algorithm": "SHA-256",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": True,  # SHA-256 is secure for 7.0 with proper iterations and salt
+        "secure_algorithm": True,
     },
     "8.0": {
         "credential_handler": MESSAGE_DIGEST_HANDLER,
         "algorithm": "SHA-512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": True,  # SHA-512 is secure for 8.0 with proper iterations and salt
+        "secure_algorithm": True,
     },
     "8.5": {
         "credential_handler": MESSAGE_DIGEST_HANDLER,
         "algorithm": "SHA-512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": True,  # SHA-512 is secure for 8.5 with proper iterations and salt
+        "secure_algorithm": True,
     },
     "9.0": {
         "credential_handler": SECRET_KEY_HANDLER,
         "algorithm": "PBKDF2WithHmacSHA512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": True,  # PBKDF2WithHmacSHA512 is secure for 9.0+
+        "secure_algorithm": True,
     },
     "10.0": {
         "credential_handler": SECRET_KEY_HANDLER,
         "algorithm": "PBKDF2WithHmacSHA512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": True,  # PBKDF2WithHmacSHA512 is secure for 10.0+
+        "secure_algorithm": True,
     },
     "10.1": {
         "credential_handler": SECRET_KEY_HANDLER,
         "algorithm": "PBKDF2WithHmacSHA512",
         "iterations": RECOMMENDED_ITERATIONS,
         "salt_length": RECOMMENDED_SALT_LENGTH,
-        "secure_algorithm": True,  # PBKDF2WithHmacSHA512 is secure for 10.1+
+        "secure_algorithm": True,
     },
 }
 
@@ -491,54 +492,39 @@ def check_user_compliance(
 
     pw_type = user.password_type
 
+    # Weak hash types are always non-compliant
     if pw_type in ("Plaintext", "Hashed_MD5", "Salted_MD5", "Hashed_SHA1"):
         return "Non-compliant"
 
+    # Hashed_SHA256 is only compliant on Tomcat 7.0
     if pw_type == "Hashed_SHA256":
-        # SHA-256 is only accepted for Tomcat 7.0
         return "Compliant" if tomcat_version == "7.0" else "Non-compliant"
 
-    if pw_type == "Hashed_SHA512":
+    # Hashed_SHA512 and Salted_PBKDF2 require proper credential configuration
+    if pw_type in ("Hashed_SHA512", "Salted_PBKDF2"):
+        # Tomcat 7.0 does not support SHA-512 or PBKDF2
         if tomcat_version == "7.0":
-            return "Non-compliant"  # SHA-512 not supported in 7.0
-        if tomcat_version in ("8.0", "8.5"):
-            # Check credential handler first - no handler means non-compliant
-            if config.credential_handler in ("None", "Unknown"):
-                return "Non-compliant"
-            if (
-                config.algorithm == "SHA-512"
-                and config.iterations >= RECOMMENDED_ITERATIONS
-                and config.salt_length >= RECOMMENDED_SALT_LENGTH
-            ):
-                return "Compliant"
-        return "Non-compliant"
+            return "Non-compliant"
 
-    if pw_type == "Salted_PBKDF2":
-        if tomcat_version == "7.0":
-            return "Non-compliant"  # PBKDF2 not supported in 7.0
+        # Determine the required credential handler and algorithm based on version
         if tomcat_version in ("8.0", "8.5"):
-            # Check credential handler first - no handler means non-compliant
-            if config.credential_handler in ("None", "Unknown"):
-                return "Non-compliant"
-            # 8.x requires SHA-512 (matches check_config_compliance); SHA-256
-            # is only accepted on 7.0.
-            if (
-                config.algorithm == "SHA-512"
-                and config.iterations >= RECOMMENDED_ITERATIONS
-                and config.salt_length >= RECOMMENDED_SALT_LENGTH
-            ):
-                return "Compliant"
+            # 8.x requires MessageDigestCredentialHandler with SHA-512
+            handler_ok = config.credential_handler not in ("None", "Unknown")
+            algorithm_ok = config.algorithm == "SHA-512"
+            iterations_ok = config.iterations >= RECOMMENDED_ITERATIONS
+            salt_ok = config.salt_length >= RECOMMENDED_SALT_LENGTH
         else:
             # 9.0+ requires SecretKeyCredentialHandler with PBKDF2WithHmacSHA512
-            if (
-                config.credential_handler == SECRET_KEY_HANDLER
-                and config.algorithm == "PBKDF2WithHmacSHA512"
-                and config.iterations >= RECOMMENDED_ITERATIONS
-                and config.salt_length >= RECOMMENDED_SALT_LENGTH
-            ):
-                return "Compliant"
+            handler_ok = config.credential_handler == SECRET_KEY_HANDLER
+            algorithm_ok = config.algorithm == "PBKDF2WithHmacSHA512"
+            iterations_ok = config.iterations >= RECOMMENDED_ITERATIONS
+            salt_ok = config.salt_length >= RECOMMENDED_SALT_LENGTH
+
+        if handler_ok and algorithm_ok and iterations_ok and salt_ok:
+            return "Compliant"
         return "Non-compliant"
 
+    # Unknown password type
     return "Non-compliant"
 
 
