@@ -270,7 +270,7 @@ if FASTAPI_AVAILABLE:
         - `400 Bad Request`: Invalid configuration path provided
         """
         try:
-            result = run_security_scan(request.config_path)
+            result = run_security_scan(request.config_path, request.include_details)
 
             message = "Scan completed successfully"
             if result.error:
@@ -285,13 +285,16 @@ if FASTAPI_AVAILABLE:
             raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}") from e
 
     @app.get("/security-scan", response_model=ScanResponse, tags=["Security"])
-    async def security_scan_get(config_path: str | None = None) -> ScanResponse:
+    async def security_scan_get(
+        config_path: str | None = None,
+        include_details: bool = False,
+    ) -> ScanResponse:
         """Execute a security audit using GET parameters.
 
         Alternative endpoint using query parameters instead of request body.
         """
         try:
-            result = run_security_scan(config_path)
+            result = run_security_scan(config_path, include_details)
 
             message = "Scan completed successfully"
             if result.error:
