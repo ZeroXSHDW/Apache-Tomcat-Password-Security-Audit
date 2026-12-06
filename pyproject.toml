@@ -30,15 +30,16 @@ Documentation = "https://github.com/ZeroXSHDW/Apache-Tomcat-Password-Security-Au
 
 [project.scripts]
 tomcat-audit = "unix.Audit.python.CheckTomcatConfigUnix:main"
+tomcat-security-scan-api = "api.security_scan:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["unix*"]
+include = ["unix*", "api*"]
 
 [tool.ruff]
 target-version = "py310"
 line-length = 88
-src = ["src/unix/Audit/python", "tests/unit"]
+src = ["src/unix/Audit/python", "tests/unit", "src/api"]
 
 [tool.ruff.lint]
 select = [
@@ -57,11 +58,11 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["CheckTomcatConfigUnix"]
+known-first-party = ["CheckTomcatConfigUnix", "api"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
-pythonpath = ["src/unix/Audit/python"]
+pythonpath = ["src/unix/Audit/python", "src/api"]
 addopts = "-v --tb=short"
 
 [tool.mypy]
@@ -78,7 +79,7 @@ warn_unused_ignores = true
 show_error_codes = true
 
 [tool.coverage.run]
-source = ["src/unix/Audit/python"]
+source = ["src/unix/Audit/python", "src/api"]
 branch = true
 
 [tool.coverage.report]
@@ -87,7 +88,7 @@ exclude_lines = [
     "def __repr__",
     "raise AssertionError",
     "raise NotImplementedError",
-    "if __name__ == .__main__.:",
+    'if __name__ == .__main__.:',
     "if TYPE_CHECKING:",
 ]
 
@@ -96,4 +97,8 @@ dev = [
     "pytest>=7.4",
     "pytest-mypy>=1.0",
     "ruff>=0.1.0",
+]
+api = [
+    "fastapi>=0.100.0",
+    "uvicorn>=0.22.0",
 ]
