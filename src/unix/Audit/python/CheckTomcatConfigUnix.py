@@ -57,7 +57,8 @@ TOMCAT_USERS_NS = "http://tomcat.apache.org/xml"
 
 # Tomcat version-specific compliance requirements
 # secure_algorithm: Whether the default algorithm for this version meets security requirements
-# Versions 8.5, 10.0, and 10.1 share identical requirements (SHA-512 / MessageDigestCredentialHandler)
+# Note: Versions 8.5, 10.0, and 10.1 share identical requirements
+# and are grouped together for maintainability.
 VERSION_COMPLIANCE: dict[str, dict[str, str | int]] = {
     "7.0": {
         "credential_handler": MESSAGE_DIGEST_HANDLER,
@@ -229,28 +230,27 @@ def detect_password_type(password: str) -> tuple[str, bool]:
 
     # Check for salted hash pattern: hex:hex (e.g., Salted_MD5, Salted_PBKDF2)
     if ":" in password:
-        parts = password.split(":")
+        parts = password.split(":", 1)  # Split on first colon only
         hash_part = parts[0]
         salt_part = parts[1] if len(parts) > 1 else ""
         hash_length = len(hash_part)
         salt_length = len(salt_part)
 
+        # Salted MD5: exactly 32-char hash (any salt length, even empty)
         if hash_length == 32:
-            # Salted MD5 format (hash:salt) - 32-char hex hash
-            # Empty salt still counts as Salted_MD5
             return "Salted_MD5", False
-        elif hash_length >= 32:
-            # Salted PBKDF2 format - generic salted hash
-            # For security, salt should be at least 16 chars
-            # Only consider it Salted_PBKDF2 if there's at least a second part
-            if len(parts) > 1 and salt_length >= 16:
+
+        # Salted PBKDF2: hash part >= 32 chars with proper salt
+        if hash_length >= 32 and len(parts) > 1:
+            if salt_length >= RECOMMENDED_SALT_LENGTH:
                 return "Salted_PBKDF2", True
-            if len(parts) > 1:
-                return "Salted_PBKDF2", False
-        # hash_length < 32 with colon - not a recognized salted format
+            # Hash >= 32 chars but short salt → Salted_PBKDF2 (not secure)
+            return "Salted_PBKDF2", False
+
+        # Hash with colon but doesn't match recognized formats → Plaintext
         return "Plaintext", False
 
-    # No colon: check for known hash lengths
+    # No colon: check for known hash lengths (standalone hashes without salt)
     length = len(password)
     if length == 32 and re.match(r"^[0-9a-fA-F]{32}$", password):
         return "Hashed_MD5", False
@@ -258,7 +258,6 @@ def detect_password_type(password: str) -> tuple[str, bool]:
         return "Hashed_SHA1", False
     elif length == 64 and re.match(r"^[0-9a-fA-F]{64}$", password):
         # 64-char hex string stored as password - NOT secure without salt
-        # Users could have password = "94f9b6c8..." which is just stored as-is
         return "Hashed_SHA256", False
     elif length == 128 and re.match(r"^[0-9a-fA-F]{128}$", password):
         # 128-char hex string stored as password - NOT secure without salt
