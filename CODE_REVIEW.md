@@ -1,5 +1,11 @@
 # Code Review: Apache Tomcat Password Security Audit
 
+This review covers the Apache Tomcat Password Security Audit codebase, consisting of:
+
+- **`src/api/security_scan.py`** - FastAPI HTTP interface
+- **`src/unix/Audit/python/CheckTomcatConfigUnix.py`** - Core audit logic
+- **`tests/unit/`** - 218 unit tests (all passing)
+
 ## Overview
 
 This review covers the Apache Tomcat Password Security Audit codebase, consisting of:
@@ -7,8 +13,6 @@ This review covers the Apache Tomcat Password Security Audit codebase, consistin
 - **`src/api/security_scan.py`** - FastAPI HTTP interface
 - **`src/unix/Audit/python/CheckTomcatConfigUnix.py`** - Core audit logic
 - **`tests/unit/`** - 218 unit tests (all passing)
-
----
 
 ## Strengths
 
@@ -54,8 +58,6 @@ This review covers the Apache Tomcat Password Security Audit codebase, consistin
 - Well-documented FastAPI endpoints with descriptions
 - `main()` CLI entry point with usage info
 
----
-
 ## Areas for Improvement
 
 ### 1. **FastAPI Availability Check is Fragile** (`security_scan.py` lines 19-25)
@@ -84,7 +86,7 @@ The version detection has three methods but could be enhanced:
 
 **Recommendation:** Add additional detection methods for better compatibility.
 
-### 4. **No HTTPS/SSL Configuration in API** (`security_scan.py`)
+### 4. **No HTTPS/SSL Configuration in API**
 
 The FastAPI app has no HTTPS configuration. For a security audit tool, this is a concern if exposed publicly.
 
@@ -98,28 +100,15 @@ When `include_details=True`, the API sets `password: "***REDACTED***"` in the re
 
 ### 6. **Missing Type Hints in Some Functions**
 
-Some functions in `CheckTomcatConfigUnix.py` lack full type annotations:
-- `find_tomcat_config()` at line 581: `custom_path: str | None = None` is annotated but the return type is `str | None` which is correct
-- `_parse_positive_int()` at line 271: Good annotations
-- `_parse_xml_file()` at line 286: Good annotations
-
-Most functions are well-typed, which is positive.
+Some functions in `CheckTomcatConfigUnix.py` lack full type annotations. Most functions are well-typed, which is positive.
 
 ### 7. **Error Messages Could Be More Descriptive**
 
-Some error messages are terse:
-- Line 124: `result.error = f"Configuration path not found: {config_path}"`
-- Line 127: `result.error = f"server.xml not found at {config_path}"`
-- Line 130: `result.error = f"tomcat-users.xml not found at {config_path}"`
-
-**Recommendation:** Include more context (e.g., suggest checking Tomcat installation, verify paths, etc.).
+Some error messages are terse. **Recommendation:** Include more context (e.g., suggest checking Tomcat installation, verify paths, etc.).
 
 ### 8. **No Revocation / Rotation Support**
 
-The audit checks current configuration but doesn't address:
-- Password expiration/rotation policies
-- Credential rotation timestamps
-- Maximum password age enforcement
+The audit checks current configuration but doesn't address password expiration/rotation policies, credential rotation timestamps, or maximum password age enforcement.
 
 **Recommendation:** Consider adding optional checks for password age policies if relevant to the use case.
 
@@ -133,9 +122,7 @@ The `audit_tomcat_config()` function returns `True`/`False` but internally track
 
 The `ScanRequest` model allows any `config_path` string without validation beyond existence checking in `run_security_scan()`. There's no validation that the path is absolute, doesn't contain shell metacharacters, etc.
 
-**Recommendation:** Add Pydantic validation for the config_path field (e.g., `Field(pattern=r"^/`, description="Absolute path required")`).
-
----
+**Recommendation:** Add Pydantic validation for the config_path field (e.g., `Field(pattern=r"^/", description="Absolute path required")`).
 
 ## Security Review
 
@@ -158,15 +145,11 @@ The `ScanRequest` model allows any `config_path` string without validation beyon
 
 4. **No Rate Limiting** - The FastAPI endpoint has no rate limiting, which could enable denial-of-service attacks if exposed publicly.
 
----
-
 ## Code Quality Recommendations
 
 ### 1. **Extract Constants to Top of File**
 
 Some constants are defined mid-file or after function definitions. While Python allows this, it's better practice to group them at the top.
-
-Example: `RECOMMENDED_ITERATIONS` and `RECOMMENDED_SALT_LENGTH` at line 36-37 are fine, but the `VERSION_COMPLIANCE` dict at lines 61-104 could be moved before the functions that use it for better readability.
 
 ### 2. **Consider Using Enums for Password Types**
 
@@ -195,8 +178,6 @@ The API responses follow a consistent format but the documentation is embedded i
 
 Currently `main()` is only reachable via `if __name__ == "__main__"` or `python -m src.api.security_scan`. Adding a `__main__.py` would make `python -m tomcat_password_security_audit` work.
 
----
-
 ## Test Review
 
 ### ✅ **Strengths**
@@ -217,8 +198,6 @@ Currently `main()` is only reachable via `if __name__ == "__main__"` or `python 
 5. **Test concurrent API requests** - thread safety of any global state
 6. **Test password detection with unicode characters** - current regex `[0-9a-fA-F:]` may not handle all cases
 
----
-
 ## Summary
 
 The codebase is **well-constructed and tested** with:
@@ -238,6 +217,3 @@ The codebase is **well-constructed and tested** with:
 6. Add OpenAPI schema examples for the API
 
 **Overall assessment: This is a solid, production-ready codebase for Tomcat password security auditing. The comprehensive test coverage (218 tests) provides confidence in the correctness of the compliance checks and password type detection logic.**
-
----
-*Review generated based on analysis of the codebase structure, test results, and code quality patterns.*
