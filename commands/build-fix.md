@@ -1,11 +1,11 @@
 ---
-description: Fix build and TypeScript errors with minimal changes
+description: Fix build and type errors with minimal changes
 ---
 # Build Fix
 
 ## Purpose
 
-Automatically fix build and TypeScript compilation errors in the Apache Tomcat Password Security Audit project. This command invokes the `build-error-resolver` agent to analyze build failures and apply minimal, targeted fixes.
+Automatically fix build and type errors in the Apache Tomcat Password Security Audit project. This command invokes the `build-error-resolver` agent to analyze build failures and apply minimal, targeted fixes.
 
 ## Usage
 
@@ -17,10 +17,10 @@ Run without arguments to fix all build errors in the project. The agent will exa
 
 ## Workflow
 
-1. **Analyze** — The `build-error-resolver` agent examines the build error output (compiler errors, TypeScript errors, etc.)
+1. **Analyze** — The `build-error-resolver` agent examines the build error output (mypy type errors, ruff linting errors, etc.)
 2. **Diagnose** — Identifies the root cause of the build failure
 3. **Fix** — Applies minimal changes to resolve the error while preserving existing functionality
-4. **Verify** — Runs the build again to confirm the error is resolved
+4. **Verify** — Runs type checking and linting again to confirm the error is resolved
 5. **Report** — Summarizes the fixes applied and any remaining issues
 
 ## Output
@@ -34,13 +34,13 @@ The user receives a detailed report of:
 
 ## Examples
 
-### Fix TypeScript compilation errors
+### Fix mypy type errors
 
 ```bash
 /build-fix
 ```
 
-### Fix Python build errors
+### Fix ruff linting errors
 
 ```bash
 /build-fix
@@ -48,11 +48,12 @@ The user receives a detailed report of:
 
 ## Agent
 
-This command is handled by the **build-error-resolver** agent, which specializes in fixing build and TypeScript errors with minimal changes that maintain code integrity and test compatibility.
+This command is handled by the **build-error-resolver** agent, which specializes in fixing build and type errors with minimal changes that maintain code integrity and test compatibility.
 
 ## Notes
 
 - The agent focuses on minimal changes — only fixing what's necessary to make the build pass
 - Existing tests should continue to pass after the fix
+- Project uses mypy for strict type checking and ruff for linting
 - If the build error is too complex, the agent will report the issue and suggest manual intervention
 - This command is intended for development workflow integration, not for production deployments
