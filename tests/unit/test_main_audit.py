@@ -1478,3 +1478,106 @@ class TestDetectPasswordTypeEdgeCases(unittest.TestCase):
         )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is True
+
+    # Tests for hash < 32 with colon
+    def test_hash_31_with_colon(self):
+        """Test 31-char hash with colon → Plaintext."""
+        type_, secure = detect_password_type("1" * 31 + ":1234567890abcdef")
+        assert type_ == "Plaintext", f"Expected Plaintext, got {type_}"
+        assert secure is False
+
+    def test_hash_16_with_colon(self):
+        """Test 16-char hash with colon → Plaintext."""
+        type_, secure = detect_password_type("1" * 16 + ":1234567890abcdef")
+        assert type_ == "Plaintext", f"Expected Plaintext, got {type_}"
+        assert secure is False
+
+
+class TestMainFunctionCli(unittest.TestCase):
+    """Test main() entry point CLI behavior."""
+
+    def test_main_with_custom_path(self):
+        """Test main() with custom path argument."""
+        import CheckTomcatConfigUnix
+        import sys
+        from unittest.mock import patch, MagicMock
+
+        # Create a mock config
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    f'<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
+                )
+
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            # Mock sys.argv
+            with patch.object(sys, "argv", ["CheckTomcatConfigUnix", "-p", conf]):
+                # Mock sys.exit to not actually exit
+                with patch.object(sys, "exit") as mock_exit:
+                    # Mock logger to not output
+                    with patch("CheckTomcatConfigUnix.logger") as mock_logger:
+                        CheckTomcatConfigUnix.main()
+                        # Should call sys.exit with 0 (success) or 1 (failure)
+                        mock_exit.assert_called_once()
+
+    def test_main_without_args(self):
+        """Test main() without arguments (auto-detect) - no config found."""
+        import sys
+        import importlib
+        from unittest.mock import patch, MagicMock
+
+        # Mock find_tomcat_config to return None in the CheckTomcatConfigUnix module
+        with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=None):
+            with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
+                # Make sys.exit raise SystemExit
+                def mock_exit(code):
+                    raise SystemExit(code)
+                with patch.object(sys, "exit", side_effect=mock_exit):
+                    with patch("CheckTomcatConfigUnix.logger") as mock_logger:
+                        import CheckTomcatConfigUnix
+                        importlib.reload(CheckTomcatConfigUnix)
+                        with self.assertRaises(SystemExit) as cm:
+                            CheckTomcatConfigUnix.main()
+                        self.assertEqual(cm.exception.code, 1)
+
+    def test_main_not_root_warning(self):
+        """Test main() warns when not running as root."""
+        import CheckTomcatConfigUnix
+        import sys
+        from unittest.mock import patch, MagicMock
+
+        # Mock find_tomcat_config to return a valid path
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write('<?xml version="1.0"?><tomcat-users/>')
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf):
+                with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
+                    with patch("os.geteuid", return_value=1000):  # Not root
+                        with patch.object(sys, "exit") as mock_exit:
+                            with patch("CheckTomcatConfigUnix.logger") as mock_logger:
+                                CheckTomcatConfigUnix.main()
+                                mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")

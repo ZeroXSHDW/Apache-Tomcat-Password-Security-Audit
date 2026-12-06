@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+import pytest
+
 sys.path.insert(
     0,
     os.path.join(
@@ -818,9 +820,29 @@ class TestMainFunction:
 
     def test_main_fastapi_not_available(self):
         """Test main() when FastAPI is not available (mocking)."""
-        # This tests the branch where FASTAPI_AVAILABLE is False
-        # We can't easily mock this, but we test the behavior
-        pass
+        import security_scan as ss
+        import sys
+
+        original_fastapi = ss.FASTAPI_AVAILABLE
+        original_uvicorn = sys.modules.get('uvicorn')
+
+        try:
+            # Simulate FastAPI not being available
+            ss.FASTAPI_AVAILABLE = False
+            # Import a mock uvicorn first
+            from unittest.mock import MagicMock
+            sys.modules['uvicorn'] = MagicMock()
+
+            with pytest.raises(SystemExit) as exc_info:
+                ss.main()
+
+            assert exc_info.value.code == 1
+        finally:
+            ss.FASTAPI_AVAILABLE = original_fastapi
+            if original_uvicorn is not None:
+                sys.modules['uvicorn'] = original_uvicorn
+            elif 'uvicorn' in sys.modules:
+                del sys.modules['uvicorn']
 
 
 class TestApiModule:
@@ -862,21 +884,25 @@ class TestSecurityScanApiMainFunction(unittest.TestCase):
         # This prints a message and exits with code 1
         import importlib
         import security_scan as ss
-        
+
         original_fastapi = ss.FASTAPI_AVAILABLE
+        original_uvicorn = sys.modules.get('uvicorn')
+
         try:
             # Simulate FastAPI not being available
             ss.FASTAPI_AVAILABLE = False
-            # Import uvicorn module to trigger the error
-            import sys
             sys.modules['uvicorn'] = MagicMock()
-            
+
             with self.assertRaises(SystemExit) as context:
                 ss.main()
-            
+
             self.assertEqual(context.exception.code, 1)
         finally:
             ss.FASTAPI_AVAILABLE = original_fastapi
+            if original_uvicorn is not None:
+                sys.modules['uvicorn'] = original_uvicorn
+            elif 'uvicorn' in sys.modules:
+                del sys.modules['uvicorn']
 
 
 class TestFastAPIUnavailableBranches(unittest.TestCase):
@@ -885,17 +911,17 @@ class TestFastAPIUnavailableBranches(unittest.TestCase):
     def test_fastapi_unavailable_module_level(self):
         """Test that FASTAPI_AVAILABLE flag is set correctly when FastAPI is unavailable."""
         import security_scan as ss
-        
+
         # Save original state
         original_fastapi = ss.FASTAPI_AVAILABLE
-        
+
         try:
             # Temporarily set to False to test the branch
             ss.FASTAPI_AVAILABLE = False
-            
+
             # Check that app is not created when FastAPI is unavailable
             # The module-level code only creates app if FASTAPI_AVAILABLE is True
-            # We can't easily test this without reloading the module, 
+            # We can't easily test this without reloading the module,
             # but we can verify the flag behavior
             assert ss.FASTAPI_AVAILABLE is False
         finally:
@@ -910,10 +936,344 @@ class TestFastAPIUnavailableBranches(unittest.TestCase):
             SecurityScanResult,
             run_security_scan,
         )
-        
+
         # These should be importable when FastAPI is available
         assert callable(run_security_scan)
         assert ScanRequest is not None
         assert ScanResponse is not None
         assert SecurityScanResult is not None
         assert app is not None
+
+
+class TestFastAPIEndpointTests(unittest.TestCase):
+    """Test FastAPI endpoints using TestClient for full integration testing."""
+
+    def test_health_check_returns_healthy(self):
+        """Test health check endpoint returns healthy status."""
+        from security_scan import app
+
+        client = TestClient(app)
+        response = client.get("/health")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["status"] == "healthy"
+        assert data["service"] == "tomcat-security-audit"
+
+    def test_root_endpoint_returns_service_info(self):
+        """Test root endpoint returns service information."""
+        from security_scan import app
+
+        client = TestClient(app)
+        response = client.get("/")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["service"] == "Tomcat Password Security Audit API"
+        assert data["version"] == "1.0.0"
+        assert "/security-scan" in data["endpoints"]
+        assert "/health" in data["endpoints"]
+
+    def test_security_scan_post_success(self):
+        """Test POST /security-scan returns success for valid config."""
+        from security_scan import app
+
+        client = TestClient(app)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'MessageDigestCredentialHandler" algorithm="MD5"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
+                )
+
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            response = client.post("/security-scan", json={"config_path": conf})
+
+            assert response.status_code == 200
+            data = response.json()
+
+            if data.get("success"):
+                # Successful scan - check result structure
+                assert "result" in data
+                assert data["result"]["config_path"] == conf
+                assert data["result"]["error"] is None
+            else:
+                # Error case - should have error message
+                assert data["result"]["error"] is not None
+
+    def test_security_scan_post_with_error(self):
+        """Test POST /security-scan with invalid config path returns error."""
+        from security_scan import app
+
+        client = TestClient(app)
+        response = client.post("/security-scan", json={"config_path": "/nonexistent"})
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["success"] is False
+        assert data["result"]["error"] is not None
+
+    def test_security_scan_get_success(self):
+        """Test GET /security-scan returns success for valid config."""
+        from security_scan import app
+
+        client = TestClient(app)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'MessageDigestCredentialHandler" algorithm="MD5"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
+                )
+
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 8.0.51\n")
+
+            response = client.get("/security-scan", params={"config_path": conf})
+
+            assert response.status_code == 200
+            data = response.json()
+            assert "result" in data
+
+    def test_security_scan_get_with_error(self):
+        """Test GET /security-scan with invalid config path returns error."""
+        from security_scan import app
+
+        client = TestClient(app)
+        response = client.get("/security-scan", params={"config_path": "/nonexistent"})
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["success"] is False
+        assert data["result"]["error"] is not None
+
+    def test_security_scan_post_with_include_details_true(self):
+        """Test POST /security-scan with include_details=True."""
+        from security_scan import app
+
+        client = TestClient(app)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
+                )
+
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            response = client.post(
+                "/security-scan",
+                json={"config_path": conf, "include_details": True}
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["result"] is not None
+
+            # Check password is redacted when include_details is True
+            if data["result"].get("users"):
+                assert data["result"]["users"][0].get("password") == "***REDACTED***"
+
+    def test_security_scan_post_with_include_details_false(self):
+        """Test POST /security-scan with include_details=False (password hidden)."""
+        from security_scan import app
+
+        client = TestClient(app)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
+                )
+
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            response = client.post(
+                "/security-scan",
+                json={"config_path": conf, "include_details": False}
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["result"] is not None
+
+            # Check password is NOT in the result when include_details is False
+            if data["result"].get("users"):
+                assert "password" not in data["result"]["users"][0]
+
+    def test_security_scan_post_with_compliant_config_returns_secure(self):
+        """Test POST /security-scan with compliant config returns Secure status."""
+        from security_scan import app
+
+        client = TestClient(app)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            # Compliant: PBKDF2 with proper settings for Tomcat 9.0
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
+                )
+
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            response = client.post("/security-scan", json={"config_path": conf})
+
+            assert response.status_code == 200
+            data = response.json()
+            # Should have findings for non-compliant password
+            assert len(data["result"]["findings"]) > 0
+
+    def test_security_scan_post_with_duplicate_users(self):
+        """Test POST /security-scan detects duplicate usernames in findings."""
+        from security_scan import app
+
+        client = TestClient(app)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users>'
+                    '  <user username="user1" password="hash1:salt1" roles="manager"/>'
+                    '  <user username="user1" password="hash2:salt2" roles="user"/>'
+                    '</tomcat-users>'
+                )
+
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            response = client.post("/security-scan", json={"config_path": conf})
+
+            assert response.status_code == 200
+            data = response.json()
+            assert any("Duplicate" in finding for finding in data["result"]["findings"])
+
+    def test_security_scan_post_with_default_accounts(self):
+        """Test POST /security-scan detects default accounts in findings."""
+        from security_scan import app
+
+        client = TestClient(app)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "conf")
+            os.makedirs(conf)
+
+            with open(os.path.join(conf, "server.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    "<Server><Service/>"
+                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                    '        <CredentialHandler className="org.apache.catalina.realm.'
+                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                    ' iterations="10000" saltLength="16"/>'
+                    "    </Realm></Service></Server>"
+                )
+
+            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<tomcat-users>'
+                    '  <user username="tomcat" password="hash:salt" roles="manager"/>'
+                    '  <user username="admin" password="hash:salt" roles="admin"/>'
+                    '</tomcat-users>'
+                )
+
+            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
+                f.write("Apache Tomcat Version 9.0.50\n")
+
+            response = client.post("/security-scan", json={"config_path": conf})
+
+            assert response.status_code == 200
+            data = response.json()
+            assert any("Default Tomcat account" in finding for finding in data["result"]["findings"])

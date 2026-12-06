@@ -4,10 +4,10 @@
 
 ## Summary
 
-- **Total tests**: 251 passed
-- **Coverage**: **91%** (Stmts: 483, Missed: 42)
+- **Total tests**: 287 passed
+- **Coverage**: **94%** (Stmts: 483, Missed: 25)
 - **Minimum required**: 80%
-- **Status**: ✅ **Pass** (11% above minimum)
+- **Status**: ✅ **Pass** (14% above minimum)
 
 ## Coverage Details
 
@@ -18,12 +18,12 @@ The `coverage` tool measured statement coverage across the source code in:
 | Metric | Value |
 |--------|-------|
 | Total Statements | 483 |
-| Missed Statements | 42 |
-| Coverage Percentage | 91% |
+| Missed Statements | 25 |
+| Coverage Percentage | 94% |
 
 ## Test Results
 
-All 251 unit tests passed across the following test files:
+All 287 unit tests passed across the following test files:
 
 - `tests/unit/test_account_hygiene.py`
 - `tests/unit/test_bash_generate_hash.sh`
@@ -42,8 +42,8 @@ HTML coverage report is available at: `htmlcov/index.html`
 | Module | Statements | Covered | Missed | Coverage |
 |--------|------------|---------|--------|----------|
 | `src/api/__init__.py` | 2 | 2 | 0 | 100% |
-| `src/api/security_scan.py` | 134 | 115 | 19 | 86% |
-| `src/unix/Audit/python/CheckTomcatConfigUnix.py` | 347 | 324 | 23 | 93% |
+| `src/api/security_scan.py` | 134 | 118 | 16 | 88% |
+| `src/unix/Audit/python/CheckTomcatConfigUnix.py` | 347 | 338 | 9 | 97% |
 
 ## Remaining Uncovered Lines
 
@@ -51,19 +51,18 @@ The missed lines are primarily in:
 
 ### src/api/security_scan.py
 - Lines 24-25: FastAPI import fallback (when FastAPI is not installed)
-- Lines 198-183, 235->326: Branches in user compliance checking
-- Lines 239, 284-285, 301, 308-309, 314, 319, 332-342: Exception handling and endpoint error paths
+- Lines 198->183, 235->326: Branches in user compliance checking
+- Lines 239, 284-285, 308-309, 332-342: Exception handling and endpoint error paths
 
 ### src/unix/Audit/python/CheckTomcatConfigUnix.py
 - Lines 27->35: Branch in map_full_version
 - Lines 164->161, 175->179, 193->188, 195-196: Exception handling in detect_tomcat_version
-- Lines 248-249: Edge case in password type detection
-- Lines 329-330, 345-346: Exception handling in XML parsing
-- Lines 491, 507, 528: Edge cases in compliance checking
-- Lines 604->600, 632, 640, 645: find_tomcat_config branches
-- Lines 687-664, 680: Security-sensitive code paths
-- Lines 709-710, 750->744, 757-758: Error handling and audit functions
-- Lines 789-819: main() CLI argument handling
+- Lines 248->251: Edge case in password type detection
+- Lines 329-330: Exception handling in XML parsing
+- Line 491: Edge case in compliance checking
+- Lines 604->600, 632, 640: find_tomcat_config branches
+- Lines 687-688: Security-sensitive code paths (O_NOFOLLOW handling)
+- Lines 803->807: main() CLI argument handling (root check)
 
 ## Command
 

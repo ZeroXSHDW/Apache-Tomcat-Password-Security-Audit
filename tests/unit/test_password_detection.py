@@ -270,3 +270,31 @@ class TestPasswordDetection:
         )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is True
+
+    # Additional edge case tests for uncovered branches
+    def test_hash_less_than_32_with_colon(self):
+        """Hash with < 32 chars and colon → Plaintext (line 251)."""
+        # 31 char hash + colon + salt
+        type_, secure = detect_password_type("1" * 31 + ":1234567890abcdef")
+        assert type_ == "Plaintext", f"Expected Plaintext, got {type_}"
+        assert secure is False
+
+    def test_hash_32_with_colon_short_salt(self):
+        """32-char hash with colon and short salt (< 16) → Salted_MD5 (line 241)."""
+        type_, secure = detect_password_type("8208b5051cdd2b35cfba7f0b70b57e7f:1234")
+        assert type_ == "Salted_MD5", f"Expected Salted_MD5, got {type_}"
+        assert secure is False
+
+    def test_hash_33_with_colon_short_salt(self):
+        """33-char hash with colon and short salt (< 16) → Salted_PBKDF2 not secure (lines 248-249)."""
+        type_, secure = detect_password_type("4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234")
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is False
+
+    def test_hash_64_with_colon_15_salt(self):
+        """64-char hash with colon and 15-char salt → Salted_PBKDF2 not secure (lines 248-249)."""
+        type_, secure = detect_password_type(
+            "94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774:1234567890abcde"
+        )
+        assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
+        assert secure is False
