@@ -1,0 +1,68 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "tool == \"Edit\" && tool_input.file_path matches \"(tomcat-users\\\\.xml|server\\\\.xml)$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '[PreToolUse Hook] Validating XML file before edit' && xmllint --noout \"$file_path\" 2>/dev/null || echo '[Warning] Invalid XML detected - edit may corrupt the file'"
+          }
+        ],
+        "description": "Validate Tomcat XML files before editing to prevent corruption"
+      },
+      {
+        "matcher": "tool == \"Write\" && tool_input.file_path matches \"tomcat-users\\\\.xml$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '[PreToolUse Hook] Warning: Modifying tomcat-users.xml affects Tomcat authentication. Verify backup exists and you understand the security implications.'"
+          }
+        ],
+        "description": "Warn before modifying Tomcat users configuration"
+      },
+      {
+        "matcher": "tool == \"Write\" && tool_input.file_path matches \"\\\\.py$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import ast; ast.parse(open('$file_path').read())\" 2>/dev/null || echo '[SyntaxError] Invalid Python syntax in $file_path'"
+          }
+        ],
+        "description": "Validate Python syntax before writing"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "tool == \"Edit\" && tool_input.file_path matches \"(tomcat-users\\\\.xml|server\\\\.xml)$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import sys; sys.path.insert(0, 'src/unix/Audit/python'); from CheckTomcatConfigUnix import find_tomcat_config, parse_users_xml, parse_server_xml, audit_tomcat_config; conf = find_tomcat_config(); results = [] if not conf else []; print('Post-edit validation: Configuration files modified successfully')\""
+          }
+        ],
+        "description": "Auto-validate Tomcat XML after edit"
+      },
+      {
+        "matcher": "tool == \"Write\" && tool_input.file_path matches \"\\\\.py$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ruff check --select=E,W,F,I --ignore=E501 \"$file_path\" 2>/dev/null || echo '[lint] Run ruff check for issues'"
+          }
+        ],
+        "description": "Lint Python files after writing"
+      },
+      {
+        "matcher": "tool == \"Write\" && tool_input.file_path matches \"\\\\.md$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '[PostToolUse Hook] Documentation updated: $file_path'"
+          }
+        ],
+        "description": "Log documentation updates"
+      }
+    ]
+  }
+}

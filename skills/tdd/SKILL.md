@@ -139,10 +139,12 @@ def test_salted_sha256_64hex_colon_salt():
 
 ## Related Skills
 
-- `security-review/` — Security vulnerability detection and remediation
+- `tomcat-security/` — Apache Tomcat password security compliance (NIST 800-53 IA-5, CIS Benchmark)
+- `security-reviewer/` — General security vulnerability detection and remediation
 - `python-patterns/` — Python idioms and best practices
 - `tdd-workflow/` — TDD workflow process (if available in your ECC installation)
 - `code-reviewer/` — Code review for test quality and coverage
+- `account-hygiene/` — Tomcat account security (default accounts, duplicates)
 
 ## TDD Workflow for This Project
 
@@ -154,6 +156,113 @@ flowchart TD
     D -->|Test passes| E[Refactor code]
     E -->|Tests still pass| F[Commit with confidence]
     F -->|New change| A
+```
+
+## Tomcat Security Test Examples
+
+### Password Type Detection Tests
+
+```python
+# test_plaintext_passwords.py
+def test_plaintext_with_special_chars():
+    """Passwords with non-hex characters are Plaintext."""
+    from CheckTomcatConfigUnix import detect_password_type
+    type_, secure = detect_password_type("s3cret")
+    assert type_ == "Plaintext"
+    assert secure is False
+
+def test_empty_password():
+    """Empty password should be Plaintext."""
+    type_, secure = detect_password_type("")
+    assert type_ == "Plaintext"
+    assert secure is False
+```
+
+### Compliance Tests for All Versions
+
+```python
+# test_compliance.py
+import unittest
+
+class TestVersionCompliance(unittest.TestCase):
+    def test_70_requires_sha256_message_digest(self):
+        """Tomcat 7.0 requires MessageDigestCredentialHandler with SHA-256."""
+        from CheckTomcatConfigUnix import check_config_compliance, ServerConfig, UserInfo
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16
+        )
+        result = check_config_compliance("7.0", config, UserInfo())
+        self.assertEqual(result, "Compliant")
+
+    def test_90_requires_secret_key_handler(self):
+        """Tomcat 9.0 requires SecretKeyCredentialHandler with PBKDF2."""
+        from CheckTomcatConfigUnix import check_config_compliance, ServerConfig, UserInfo
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
+            algorithm="PBKDF2WithHmacSHA512",
+            iterations=10000,
+            salt_length=16
+        )
+        result = check_config_compliance("9.0", config, UserInfo())
+        self.assertEqual(result, "Compliant")
+```
+
+### Account Hygiene Tests
+
+```python
+# test_account_hygiene.py
+def test_default_accounts_detected():
+    """Stock Tomcat accounts must be flagged regardless of password strength."""
+    from CheckTomcatConfigUnix import find_default_accounts, UserInfo
+    users = [
+        UserInfo(username="tomcat", password="hashed:pass", roles="admin"),
+        UserInfo(username="admin", password="hashed:pass", roles="admin"),
+        UserInfo(username="custom_user", password="hashed:pass", roles="user")
+    ]
+    defaults = find_default_accounts(users)
+    self.assertIn("tomcat", defaults)
+    self.assertIn("admin", defaults)
+    self.assertNotIn("custom_user", defaults)
+```
+
+### XML Parsing Security Tests
+
+```python
+# test_xml_security.py
+import xml.etree.ElementTree as ET
+import unittest
+
+class TestXXESecurity(unittest.TestCase):
+    def test_rejects_entity_declarations(self):
+        """XML with entity declarations should be rejected."""
+        malicious_xml = '''<?xml version="1.0"?>
+        <!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+        <config>&xxe;</config>'''
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.xml', delete=False) as f:
+            f.write(malicious_xml)
+            f.flush()
+            with self.assertRaises(ET.ParseError) as context:
+                _parse_xml_file(f.name)
+            self.assertIn("entity declarations are not allowed", str(context.exception))
+```
+
+## Running Tests
+
+```bash
+# Run all tests
+python3 -m pytest tests/unit -v
+
+# Run specific test file
+python3 -m pytest tests/unit/test_password_detection.py -v
+
+# Run with coverage
+python3 -m pytest tests/unit --cov=src/unix/Audit/python --cov=src/api --cov-report=term-missing
+
+# Run specific test
+python3 -m pytest tests/unit/test_compliance.py::TestCompliance::test_check_config_compliance_70_sha256 -v
 ```
 
 **Key takeaway**: Always write the test first. If you can't write a test for a feature, the feature may not be well-defined or may need to be rethought.
