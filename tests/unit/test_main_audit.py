@@ -896,8 +896,6 @@ class TestFindTomcatConfig:
 
     def test_find_with_catalina_base_env_var(self):
         """Test finding config via CATALINA_BASE environment variable."""
-        import CheckTomcatConfigUnix
-        import zipfile
 
         with tempfile.TemporaryDirectory() as tmp:
             catalina_base = os.path.join(tmp, "tomcat")
@@ -1383,8 +1381,9 @@ class TestOpenLogFileEdgeCases(unittest.TestCase):
 
     def test_open_log_file_without_nofollow(self):
         """Test _open_log_file when O_NOFOLLOW is not available."""
-        import CheckTomcatConfigUnix
         import os
+
+        import CheckTomcatConfigUnix
 
         # Save original
         original_nofollow = getattr(os, "O_NOFOLLOW", None)
@@ -1498,9 +1497,10 @@ class TestMainFunctionCli(unittest.TestCase):
 
     def test_main_with_custom_path(self):
         """Test main() with custom path argument."""
-        import CheckTomcatConfigUnix
         import sys
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
+
+        import CheckTomcatConfigUnix
 
         # Create a mock config
         with tempfile.TemporaryDirectory() as tmp:
@@ -1521,47 +1521,51 @@ class TestMainFunctionCli(unittest.TestCase):
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    f'<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
+                    '<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
                 )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
             # Mock sys.argv
-            with patch.object(sys, "argv", ["CheckTomcatConfigUnix", "-p", conf]):
-                # Mock sys.exit to not actually exit
-                with patch.object(sys, "exit") as mock_exit:
-                    # Mock logger to not output
-                    with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                        CheckTomcatConfigUnix.main()
-                        # Should call sys.exit with 0 (success) or 1 (failure)
-                        mock_exit.assert_called_once()
+            with (
+                patch.object(sys, "argv", ["CheckTomcatConfigUnix", "-p", conf]),
+                patch.object(sys, "exit") as mock_exit,
+                patch("CheckTomcatConfigUnix.logger"),
+            ):
+                CheckTomcatConfigUnix.main()
+                # Should call sys.exit with 0 (success) or 1 (failure)
+                mock_exit.assert_called_once()
 
     def test_main_without_args(self):
         """Test main() without arguments (auto-detect) - no config found."""
-        import sys
         import importlib
-        from unittest.mock import patch, MagicMock
+        import sys
+        from unittest.mock import patch
+
+        # Make sys.exit raise SystemExit
+        def mock_exit(code):
+            raise SystemExit(code)
 
         # Mock find_tomcat_config to return None in the CheckTomcatConfigUnix module
-        with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=None):
-            with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
-                # Make sys.exit raise SystemExit
-                def mock_exit(code):
-                    raise SystemExit(code)
-                with patch.object(sys, "exit", side_effect=mock_exit):
-                    with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                        import CheckTomcatConfigUnix
-                        importlib.reload(CheckTomcatConfigUnix)
-                        with self.assertRaises(SystemExit) as cm:
-                            CheckTomcatConfigUnix.main()
-                        self.assertEqual(cm.exception.code, 1)
+        with (
+            patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=None),
+            patch.object(sys, "argv", ["CheckTomcatConfigUnix"]),
+            patch.object(sys, "exit", side_effect=mock_exit),
+            patch("CheckTomcatConfigUnix.logger"),
+        ):
+            import CheckTomcatConfigUnix
+            importlib.reload(CheckTomcatConfigUnix)
+            with self.assertRaises(SystemExit) as cm:
+                CheckTomcatConfigUnix.main()
+            self.assertEqual(cm.exception.code, 1)
 
     def test_main_not_root_warning(self):
         """Test main() warns when not running as root."""
-        import CheckTomcatConfigUnix
         import sys
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
+
+        import CheckTomcatConfigUnix
 
         # Mock find_tomcat_config to return a valid path
         with tempfile.TemporaryDirectory() as tmp:
@@ -1574,10 +1578,12 @@ class TestMainFunctionCli(unittest.TestCase):
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
-            with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf):
-                with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
-                    with patch("os.geteuid", return_value=1000):  # Not root
-                        with patch.object(sys, "exit") as mock_exit:
-                            with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                                CheckTomcatConfigUnix.main()
-                                mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")
+            with (
+                patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf),
+                patch.object(sys, "argv", ["CheckTomcatConfigUnix"]),
+                patch("os.geteuid", return_value=1000),  # Not root
+                patch.object(sys, "exit"),
+                patch("CheckTomcatConfigUnix.logger") as mock_logger,
+            ):
+                CheckTomcatConfigUnix.main()
+                mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")

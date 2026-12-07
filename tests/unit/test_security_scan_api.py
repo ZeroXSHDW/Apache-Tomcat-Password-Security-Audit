@@ -820,8 +820,9 @@ class TestMainFunction:
 
     def test_main_fastapi_not_available(self):
         """Test main() when FastAPI is not available (mocking)."""
-        import security_scan as ss
         import sys
+
+        import security_scan as ss
 
         original_fastapi = ss.FASTAPI_AVAILABLE
         original_uvicorn = sys.modules.get('uvicorn')
@@ -869,7 +870,7 @@ class TestSecurityScanApiMainFunction(unittest.TestCase):
         # When FastAPI is available, main() starts uvicorn and blocks
         # We can't easily test this without actually starting a server
         # So we just verify the function works when called
-        from security_scan import main, FASTAPI_AVAILABLE
+        from security_scan import main
 
         # If FastAPI is available, main() starts a server (blocking)
         # We just verify it's callable
@@ -877,12 +878,10 @@ class TestSecurityScanApiMainFunction(unittest.TestCase):
 
     def test_main_without_fastapi(self):
         """Test main() behavior without FastAPI."""
-        import subprocess
-        from unittest.mock import patch, MagicMock
-
         # We need to test that main() handles the FastAPI_AVAILABLE=False case
         # This prints a message and exits with code 1
-        import importlib
+        from unittest.mock import MagicMock
+
         import security_scan as ss
 
         original_fastapi = ss.FASTAPI_AVAILABLE
@@ -930,10 +929,10 @@ class TestFastAPIUnavailableBranches(unittest.TestCase):
     def test_fastapi_available_import(self):
         """Test that FastAPI imports work when available."""
         from security_scan import (
-            app,
             ScanRequest,
             ScanResponse,
             SecurityScanResult,
+            app,
             run_security_scan,
         )
 
