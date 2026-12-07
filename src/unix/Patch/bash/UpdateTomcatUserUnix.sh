@@ -178,7 +178,9 @@ is_password_compliant() {
 # --- 4. Update tomcat-users.xml for all users ---
 update_all_users() {
     local users_xml="$1"; local bin_dir="$2"; local version="$3"
-    local tmp_xml="${users_xml}.tmp"
+    local tmp_xml
+    tmp_xml=$(mktemp "${users_xml}.XXXXXX") || { echo "ERROR: cannot create temporary file for $users_xml" >&2; return 1; }
+    chmod 600 "$tmp_xml"
     cp "$users_xml" "$tmp_xml"
     local header_printed=0
     local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
@@ -271,7 +273,9 @@ update_server_xml() {
     before_block=$(awk '/<CredentialHandler/{flag=1} flag; /\/>/{flag=0}' "$server_xml" | tr '\n' ' ' | sed 's/^ *//;s/ *$//')
     [ -z "$before_block" ] && before_block="(none found)"
 
-    local tmp="${server_xml}.new"
+    local tmp
+    tmp=$(mktemp "${server_xml}.XXXXXX") || { echo "ERROR: cannot create temporary file for $server_xml" >&2; return 1; }
+    chmod 600 "$tmp"
     # Remove existing CredentialHandler and insert new one before </Realm>
     awk -v handler="$handler" '
     BEGIN {in_realm=0; handler_printed=0}
