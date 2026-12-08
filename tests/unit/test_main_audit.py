@@ -1423,15 +1423,15 @@ class TestMainFunctionCli(unittest.TestCase):
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
-            # Mock sys.argv
-            with patch.object(sys, "argv", ["CheckTomcatConfigUnix", "-p", conf]):
-                # Mock sys.exit to not actually exit
-                with patch.object(sys, "exit") as mock_exit:
-                    # Mock logger to not output
-                    with patch("CheckTomcatConfigUnix.logger"):
-                        CheckTomcatConfigUnix.main()
-                        # Should call sys.exit with 0 (success) or 1 (failure)
-                        mock_exit.assert_called_once()
+            # Mock sys.argv, sys.exit, and logger
+            with (
+                patch.object(sys, "argv", ["CheckTomcatConfigUnix", "-p", conf]),
+                patch.object(sys, "exit") as mock_exit,
+                patch("CheckTomcatConfigUnix.logger"),
+            ):
+                CheckTomcatConfigUnix.main()
+                # Should call sys.exit with 0 (success) or 1 (failure)
+                mock_exit.assert_called_once()
 
     def test_main_without_args(self):
         """Test main() without arguments (auto-detect) - no config found."""
@@ -1440,18 +1440,21 @@ class TestMainFunctionCli(unittest.TestCase):
         from unittest.mock import patch
 
         # Mock find_tomcat_config to return None in the CheckTomcatConfigUnix module
-        with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=None):
-            with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
-                # Make sys.exit raise SystemExit
-                def mock_exit(code):
-                    raise SystemExit(code)
-                with patch.object(sys, "exit", side_effect=mock_exit):
-                    with patch("CheckTomcatConfigUnix.logger"):
-                        import CheckTomcatConfigUnix
-                        importlib.reload(CheckTomcatConfigUnix)
-                        with self.assertRaises(SystemExit) as cm:
-                            CheckTomcatConfigUnix.main()
-                        self.assertEqual(cm.exception.code, 1)
+        def mock_exit(code):
+            raise SystemExit(code)
+
+        with (
+            patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=None),
+            patch.object(sys, "argv", ["CheckTomcatConfigUnix"]),
+            # Make sys.exit raise SystemExit
+            patch.object(sys, "exit", side_effect=mock_exit),
+            patch("CheckTomcatConfigUnix.logger"),
+        ):
+            import CheckTomcatConfigUnix
+            importlib.reload(CheckTomcatConfigUnix)
+            with self.assertRaises(SystemExit) as cm:
+                CheckTomcatConfigUnix.main()
+            self.assertEqual(cm.exception.code, 1)
 
     def test_main_not_root_warning(self):
         """Test main() warns when not running as root."""
@@ -1472,9 +1475,9 @@ class TestMainFunctionCli(unittest.TestCase):
                 f.write("Apache Tomcat Version 9.0.50\n")
 
             with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf):
-                with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
-                    with patch("os.geteuid", return_value=1000):  # Not root
-                        with patch.object(sys, "exit"):
-                            with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                                CheckTomcatConfigUnix.main()
-                                mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")
+            with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
+                with patch("os.geteuid", return_value=1000):  # Not root
+                    with patch.object(sys, "exit"):
+                        with patch("CheckTomcatConfigUnix.logger") as mock_logger:
+                            CheckTomcatConfigUnix.main()
+                            mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")
