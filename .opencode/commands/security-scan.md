@@ -1,92 +1,148 @@
 ---
-description: Run AgentShield against agent, hook, MCP, permission, and secret surfaces.
-agent: security-reviewer
-subtask: true
+description: Run Tomcat configuration security audit with CLI
 ---
 
 # Security Scan Command
 
-Run AgentShield against the current project or a target path, then turn the findings into a prioritized remediation plan.
+Run a security audit on Apache Tomcat configuration files to verify compliance with NIST 800-53 IA-5 and CIS Apache Tomcat Benchmark standards.
 
 ## Usage
 
-`/security-scan [path] [--format text|json|markdown|html] [--min-severity low|medium|high|critical] [--fix]`
+```
+/tomcat-audit [options]
+/tomcat-audit -p /path/to/tomcat/conf
+```
 
-- `path` (optional): defaults to the current project. Use a `.claude/` path, a repo root, or a checked-in template directory.
-- `--format`: output format. Use `json` for CI, `markdown` for handoffs, and `html` for standalone review reports.
-- `--min-severity`: filters lower-priority findings.
-- `--fix`: applies only AgentShield fixes explicitly marked as safe and auto-fixable.
+- `-p, --path`: Custom Tomcat configuration path (conf directory). Defaults to auto-detection.
+- `-h, --help`: Show help message and exit
 
-## Deterministic Engine
+## Purpose
 
-Prefer the packaged scanner:
+This command performs a comprehensive security audit on Tomcat configurations:
+
+1. **Auto-detect** Tomcat configuration (via CATALINA_BASE, CATALINA_HOME, or common paths)
+2. **Detect** Tomcat version from RELEASE-NOTES, directory name, or catalina.jar manifest
+3. **Parse** server.xml for CredentialHandler configuration
+4. **Parse** tomcat-users.xml for user accounts
+5. **Validate** password storage formats against security standards
+6. **Check** compliance with version-specific requirements
+7. **Flag** default accounts and duplicate usernames
+8. **Exit** with code 0 (secure) or 1 (insecure)
+
+## Security Checks
+
+### Password Storage
+
+| Type | Status |
+|------|--------|
+| Plaintext | ❌ Insecure |
+| Hashed MD5 | ❌ Insecure |
+| Hashed SHA1 | ❌ Insecure |
+| Hashed SHA256 | ✅ 7.0 only |
+| Hashed SHA512 | ✅ 8.x only |
+| Salted PBKDF2 (salt≥16) | ✅ 8.x+ |
+| Salted PBKDF2 (salt<16) | ⚠️ Insecure |
+
+### Configuration Requirements
+
+| Version | Handler | Algorithm | Iterations | Salt |
+|---------|---------|-----------|------------|------|
+| 7.0 | MessageDigestCredentialHandler | SHA-256 | ≥10000 | ≥16 |
+| 8.0 | MessageDigestCredentialHandler | SHA-512 | ≥10000 | ≥16 |
+| 8.5 | MessageDigestCredentialHandler | SHA-512 | ≥10000 | ≥16 |
+| 9.0+ | SecretKeyCredentialHandler | PBKDF2WithHmacSHA512 | ≥10000 | ≥16 |
+
+### Account Hygiene
+
+- Default accounts (tomcat, admin, manager, role1, both) must be removed
+- Duplicate usernames are not allowed
+- All passwords must use secure storage format
+
+## Environment Variables
+
+| Variable | Purpose |
+|------------|---------|
+| `CATALINA_BASE` | Base path for Tomcat configuration |
+| `CATALINA_HOME` | Home path for Tomcat installation |
+
+## Auto-Detection Paths
+
+The tool searches these paths automatically:
+- `/opt/tomcat/conf`
+- `/usr/local/tomcat/conf`
+- `/usr/share/tomcat/conf`
+- `/var/lib/tomcat/conf`
+- `/etc/tomcat/conf`
+
+## Output
+
+- Console output with pass/fail status
+- Detailed logging of server configuration
+- User audit results with password types
+- CSV audit log with timestamp and findings
+- Exit code 0 (secure) or 1 (insecure)
+
+## Examples
+
+### Auto-detect Tomcat installation
 
 ```bash
-npx ecc-agentshield scan --path "${TARGET_PATH:-.}" --format text
+$ tomcat-audit
+INFO: Config Path: /opt/tomcat/conf
+INFO: Tomcat Version: 9.0.85
+INFO: Server Configuration:
+INFO:   Credential Handler: org.apache.catalina.realm.SecretKeyCredentialHandler
+INFO:   Algorithm: PBKDF2WithHmacSHA512
+INFO:   Iterations: 10000
+INFO:   Salt Length: 16
+INFO:   Status: Compliant
+INFO: No users found in tomcat-users.xml
+INFO: Overall Status: Secure
+INFO: Audit completed
 ```
 
-For local AgentShield development, run from the AgentShield checkout:
+### Audit specific configuration
 
 ```bash
-npm run scan -- --path "${TARGET_PATH:-.}" --format text
+$ tomcat-audit -p /usr/local/apache-tomcat-9.0.85/conf
+INFO: Config Path: /usr/local/apache-tomcat-9.0.85/conf
+INFO: Tomcat Version: 9.0.85
+INFO: Server Configuration:
+INFO:   Credential Handler: org.apache.catalina.realm.SecretKeyCredentialHandler
+INFO:   Algorithm: PBKDF2WithHmacSHA512
+INFO:   Iterations: 10000
+INFO:   Salt Length: 16
+INFO:   Status: Compliant
+INFO: User Audit Results:
+INFO: Username | Password Type | Compliance
+INFO: ---------|---------------|-----------
+INFO: admin | Plaintext | Non-compliant
+INFO: manager | Salted_PBKDF2 | Compliant
+INFO: Overall Status: Insecure
+WARNING: Default Tomcat account must be removed: admin
 ```
 
-Do not invent findings. Use AgentShield output as the source of truth and separate scanner facts from follow-up judgment.
+### Exit code verification
 
-## Review Checklist
+```bash
+$ tomcat-audit && echo "Secure" || echo "Insecure"
+WARNING: Not running as root. Some checks may be limited.
+Insecure
 
-1. Identify active runtime findings first:
-   - hardcoded secrets
-   - broad permissions
-   - executable hooks
-   - MCP servers with shell, filesystem, remote transport, or unpinned `npx`
-   - agent prompts that handle untrusted content without defenses
-2. Separate lower-confidence inventory:
-   - docs examples
-   - template examples
-   - plugin manifests
-   - project-local optional settings
-3. For each critical or high finding, return:
-   - file path
-   - severity
-   - runtime confidence
-   - why it matters
-   - exact remediation
-   - whether it is safe to auto-fix
-4. If `--fix` is requested, state the planned edits before applying fixes.
-5. Re-run the scan after fixes and report the before/after score.
-
-## Output Contract
-
-Return:
-
-1. Security grade and score.
-2. Counts by severity and runtime confidence.
-3. Critical/high findings with exact paths.
-4. Lower-confidence findings grouped separately.
-5. A remediation order.
-6. Commands run and whether the scan was local, CI, or npx-backed.
-
-## CI Pattern
-
-Use AgentShield in GitHub Actions for enforced gates:
-
-```yaml
-- uses: affaan-m/agentshield@v1
-  with:
-    path: "."
-    min-severity: "medium"
-    fail-on-findings: true
+# After fixing issues:
+$ tomcat-audit && echo "Secure" || echo "Insecure"
+$ tomcat-audit
+INFO: Overall Status: Secure
+Secure
 ```
+
+## Related Commands
+
+- `/api` — Start the Tomcat Security Scan API server
+- `/security-scan` (API) — Run security audit via HTTP API
 
 ## Links
 
-- Skill: `skills/security-scan/SKILL.md`
-- Agent: `agents/security-reviewer.md`
-- Scanner: <https://github.com/affaan-m/agentshield>
-
-## Arguments
-
-$ARGUMENTS:
-- optional target path
-- optional AgentShield flags
+- API: `commands/api.md`
+- Skill: `skills/tomcat-security/SKILL.md`
+- Agent: `agents/tomcat-security-reviewer.md`

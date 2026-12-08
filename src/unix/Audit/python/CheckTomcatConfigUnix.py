@@ -19,8 +19,35 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
+from enum import Enum
 from xml.parsers import expat
+
+
+class PasswordType(Enum):
+    """Enumeration of detected password types in Tomcat.
+
+    Each password type represents a different format or security level
+    for storing passwords in tomcat-users.xml.
+    """
+
+    PLAINTEXT = "Plaintext"
+    HASHED_MD5 = "Hashed_MD5"
+    HASHED_SHA1 = "Hashed_SHA1"
+    HASHED_SHA256 = "Hashed_SHA256"
+    HASHED_SHA512 = "Hashed_SHA512"
+    SALTED_MD5 = "Salted_MD5"
+    SALTED_PBKDF2 = "Salted_PBKDF2"
+    UNKNOWN = "Unknown"
+
+    def is_secure(self) -> bool:
+        """Check if this password type is considered secure.
+
+        Returns:
+            True if the password type meets security requirements,
+            False otherwise.
+        """
+        return self in (PasswordType.SALTED_PBKDF2,)
 
 # Configure logging (avoid duplicate handlers if module is re-imported)
 logger = logging.getLogger(__name__)
@@ -32,9 +59,11 @@ if not logger.handlers:
     )
 
 # Constants
-LOG_FILE = "/tmp/TomcatManager.csv"
 RECOMMENDED_ITERATIONS = 10000
 RECOMMENDED_SALT_LENGTH = 16
+
+# Log file path - configurable via environment variable with fallback
+LOG_FILE = os.environ.get("TOMCAT_AUDIT_LOG_PATH", "/tmp/TomcatManager.csv")
 
 # Stock accounts shipped in Tomcat's default tomcat-users.xml (CIS Apache
 # Tomcat Benchmark: default users must be removed or renamed). Matched
@@ -104,9 +133,6 @@ VERSION_COMPLIANCE: dict[str, dict[str, str | int]] = {
     },
 }
 
-# Supported versions
-SUPPORTED_VERSIONS = list(VERSION_COMPLIANCE)
-
 
 def map_full_version(full_version: str) -> str | None:
     """Map a full version string (e.g. "9.0.65") to a supported family ("9.0").
@@ -138,6 +164,23 @@ class ServerConfig:
     salt_length: int = 0
     key_length: int | None = None
 
+    def __post_init__(self) -> None:
+        """Validate fields after initialization."""
+        if self.iterations < 0:
+            raise ValueError(f"iterations must be non-negative, got {self.iterations}")
+        if self.salt_length < 0:
+            raise ValueError(f"salt_length must be non-negative, got {self.salt_length}")
+
+    def __repr__(self) -> str:
+        return (
+            f"ServerConfig("
+            f"credential_handler={self.credential_handler!r}, "
+            f"algorithm={self.algorithm!r}, "
+            f"iterations={self.iterations}, "
+            f"salt_length={self.salt_length}, "
+            f"key_length={self.key_length!r})"
+        )
+
 
 @dataclass
 class UserInfo:
@@ -149,6 +192,23 @@ class UserInfo:
     password_type: str = "Unknown"
     is_secure: bool = False
     compliance_status: str = "Non-compliant"
+
+    def __post_init__(self) -> None:
+        """Validate fields after initialization."""
+        # Allow empty username for placeholder users used in config compliance checks
+        if self.username and not self.roles:
+            raise ValueError("roles cannot be empty when username is provided")
+
+    def __repr__(self) -> str:
+        return (
+            f"UserInfo("
+            f"username={self.username!r}, "
+            f"password={self.password!r}, "
+            f"roles={self.roles!r}, "
+            f"password_type={self.password_type!r}, "
+            f"is_secure={self.is_secure}, "
+            f"compliance_status={self.compliance_status!r})"
+        )
 
 
 def detect_tomcat_version(tomcat_home: str) -> str | None:
@@ -672,7 +732,7 @@ def write_csv_log(message: str) -> None:
     Args:
         message: The message to write to the log.
     """
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
     fd = _open_log_file()
     if fd is None:

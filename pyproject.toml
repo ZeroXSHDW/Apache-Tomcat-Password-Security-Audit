@@ -55,6 +55,8 @@ select = [
 ]
 ignore = [
     "E501",   # line too long (handled by formatter)
+    "E402",   # module level import not at top of file (expected for conditional FastAPI imports)
+    "B008",   # function call in argument defaults (FastAPI Security() dependency pattern)
 ]
 
 [tool.ruff.lint.isort]

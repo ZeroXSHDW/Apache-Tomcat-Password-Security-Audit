@@ -298,3 +298,15 @@ class TestPasswordDetection:
         )
         assert type_ == "Salted_PBKDF2", f"Expected Salted_PBKDF2, got {type_}"
         assert secure is False
+
+    def test_hash_exactly_31_chars_colon_salt(self):
+        """Test hash with 31 chars + colon + salt -> Plaintext (edge case at line 250-251)."""
+        type_, secure = detect_password_type("a" * 31 + ":" + "b" * 16)
+        assert type_ == "Plaintext", f"Expected Plaintext, got {type_}"
+        assert secure is False
+
+    def test_non_hex_chars_after_colon(self):
+        """Test colon-separated with non-hex after colon -> Plaintext."""
+        type_, secure = detect_password_type("abcdef:ghijklmnop")
+        assert type_ == "Plaintext", f"Expected Plaintext, got {type_}"
+        assert secure is False
