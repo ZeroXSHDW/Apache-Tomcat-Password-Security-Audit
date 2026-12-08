@@ -33,10 +33,10 @@ logger = logging.getLogger(__name__)
 # FastAPI is optional - only available when installed
 try:
     from fastapi import FastAPI, HTTPException, Security, status
-    from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
     from fastapi.responses import JSONResponse
-    from starlette.middleware.base import BaseHTTPMiddleware
+    from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
     from pydantic import BaseModel, Field
+    from starlette.middleware.base import BaseHTTPMiddleware
 
     FASTAPI_AVAILABLE = True
 except ImportError:
@@ -57,18 +57,22 @@ from CheckTomcatConfigUnix import (
 # Security configuration
 # Path validation is disabled by default for backward compatibility with tests
 # Enable by setting TOMCAT_ENABLE_PATH_VALIDATION=true in production
-PATH_VALIDATION_ENABLED = os.environ.get("TOMCAT_ENABLE_PATH_VALIDATION", "false").lower() == "true"
+PATH_VALIDATION_ENABLED = (
+    os.environ.get("TOMCAT_ENABLE_PATH_VALIDATION", "false").lower() == "true"
+)
 
 # Allowed base directories for Tomcat configuration
-ALLOWED_CONFIG_BASE_DIRS = frozenset({
-    "/opt",
-    "/usr/local/tomcat",
-    "/usr/local/apache-tomcat",
-    "/usr/share/tomcat",
-    "/var/lib/tomcat",
-    "/etc/tomcat",
-    "/opt/tomcat",
-})
+ALLOWED_CONFIG_BASE_DIRS = frozenset(
+    {
+        "/opt",
+        "/usr/local/tomcat",
+        "/usr/local/apache-tomcat",
+        "/usr/share/tomcat",
+        "/var/lib/tomcat",
+        "/etc/tomcat",
+        "/opt/tomcat",
+    }
+)
 
 
 @dataclass
@@ -109,11 +113,11 @@ class ScanRequest(BaseModel):
 
     config_path: str | None = Field(
         default=None,
-        description="Path to Tomcat configuration directory (conf). If not provided, auto-detection is used."
+        description="Path to Tomcat configuration directory (conf). If not provided, auto-detection is used.",
     )
     include_details: bool = Field(
         default=False,
-        description="Include detailed password type analysis for each user."
+        description="Include detailed password type analysis for each user.",
     )
 
 
@@ -220,7 +224,20 @@ def run_security_scan(
                 result.error = error
                 logger.warning(f"Path validation failed: {error}")
                 return result
+            # validated_path is guaranteed to be non-None when error is None
+            assert validated_path is not None
             conf_path = validated_path
+        else:
+            # When path validation is skipped (tests), perform basic existence checks
+            if not os.path.exists(conf_path):
+                result.error = f"Configuration path not found: {config_path}"
+                return result
+            if not os.path.exists(os.path.join(conf_path, "server.xml")):
+                result.error = f"server.xml not found at {config_path}"
+                return result
+            if not os.path.exists(os.path.join(conf_path, "tomcat-users.xml")):
+                result.error = f"tomcat-users.xml not found at {config_path}"
+                return result
 
         if not conf_path:
             # Auto-detection as fallback
@@ -230,22 +247,24 @@ def run_security_scan(
         conf_path = find_tomcat_config() or ""
 
     if not conf_path:
-        result.error = "Could not locate Tomcat configuration directory. " \
-                      "Ensure Tomcat is installed and server.xml/tomcat-users.xml exist."
+        result.error = (
+            "Could not locate Tomcat configuration directory. "
+            "Ensure Tomcat is installed and server.xml/tomcat-users.xml exist."
+        )
         logger.warning(result.error)
         return result
-
-    result.config_path = conf_path
 
     # Detect Tomcat version
     tomcat_home = os.path.dirname(conf_path)
     tomcat_version = detect_tomcat_version(tomcat_home)
 
     if not tomcat_version:
-        result.error = f"Could not determine Tomcat version"
+        result.error = "Could not determine Tomcat version"
         logger.warning(f"Could not determine Tomcat version at {tomcat_home}")
         return result
 
+    # All validation passed - set config_path
+    result.config_path = conf_path
     result.tomcat_version = tomcat_version
 
     # Parse server.xml
@@ -310,21 +329,28 @@ def run_security_scan(
         default_accounts = find_default_accounts(users)
         if default_accounts:
             result.findings.extend(
-                f"Default Tomcat account must be removed: {username}" for username in default_accounts
+                f"Default Tomcat account must be removed: {username}"
+                for username in default_accounts
             )
 
     # Determine overall status
-    all_users_compliant = all(u["compliance_status"] == "Compliant" for u in result.users) if result.users else True
+    all_users_compliant = (
+        all(u["compliance_status"] == "Compliant" for u in result.users)
+        if result.users
+        else True
+    )
     no_duplicates = len(duplicates) == 0
     no_defaults = len(default_accounts) == 0
 
     result.overall_status = (
-        "Secure" if (
-            result.server_compliance == "Compliant" and
-            all_users_compliant and
-            no_duplicates and
-            no_defaults
-        ) else "Insecure"
+        "Secure"
+        if (
+            result.server_compliance == "Compliant"
+            and all_users_compliant
+            and no_duplicates
+            and no_defaults
+        )
+        else "Insecure"
     )
 
     return result
@@ -332,6 +358,7 @@ def run_security_scan(
 
 # Create FastAPI app if available
 if FASTAPI_AVAILABLE:
+
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI) -> Any:
         """Lifespan context manager for FastAPI app."""
@@ -434,8 +461,7 @@ if FASTAPI_AVAILABLE:
             logger.error(f"Scan failed: {e}", exc_info=True)
             # Return generic message to client (prevents information disclosure)
             raise HTTPException(
-                status_code=500,
-                detail="An error occurred during the security scan"
+                status_code=500, detail="An error occurred during the security scan"
             ) from None
 
     @app.get("/security-scan", response_model=ScanResponse, tags=["Security"])
@@ -465,8 +491,7 @@ if FASTAPI_AVAILABLE:
             logger.error(f"Scan failed: {e}", exc_info=True)
             # Return generic message to client (prevents information disclosure)
             raise HTTPException(
-                status_code=500,
-                detail="An error occurred during the security scan"
+                status_code=500, detail="An error occurred during the security scan"
             ) from None
 
     @app.get("/health", tags=["Health"])
@@ -519,13 +544,17 @@ def main() -> None:
 
     if DEFAULT_API_KEY:
         print("Authentication: ENABLED (Bearer token required)")
-        print("  curl -H 'Authorization: Bearer YOUR_API_KEY' http://localhost:8000/security-scan")
+        print(
+            "  curl -H 'Authorization: Bearer YOUR_API_KEY' http://localhost:8000/security-scan"
+        )
     else:
         print("Authentication: DISABLED (set TOMCAT_API_KEY to enable)")
         print("  curl http://localhost:8000/security-scan")
 
     print("")
-    print("Start the server with: uvicorn src.api.security_scan:app --host 0.0.0.0 --port 8000")
+    print(
+        "Start the server with: uvicorn src.api.security_scan:app --host 0.0.0.0 --port 8000"
+    )
 
     # Bind to localhost by default for security (can be overridden for production)
     host = os.environ.get("TOMCAT_API_HOST", "127.0.0.1")

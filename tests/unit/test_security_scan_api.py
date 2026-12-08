@@ -1285,8 +1285,9 @@ class TestFastAPIEndpointTests(unittest.TestCase):
 
     def test_security_scan_post_500_error_handler(self):
         """Test POST /security-scan exception handler returns 500 internal server error."""
-        from security_scan import app
         from unittest.mock import patch
+
+        from security_scan import app
 
         client = TestClient(app)
 
@@ -1301,8 +1302,9 @@ class TestFastAPIEndpointTests(unittest.TestCase):
 
     def test_security_scan_get_500_error_handler(self):
         """Test GET /security-scan exception handler returns 500 internal server error."""
-        from security_scan import app
         from unittest.mock import patch
+
+        from security_scan import app
 
         client = TestClient(app)
 
@@ -1319,8 +1321,9 @@ class TestFastAPIEndpointTests(unittest.TestCase):
 
     def test_get_endpoint_error_handler(self):
         """Test GET /security-scan error handling path."""
-        from security_scan import app
         from unittest.mock import patch
+
+        from security_scan import app
 
         client = TestClient(app)
 
@@ -1335,8 +1338,9 @@ class TestFastAPIEndpointTests(unittest.TestCase):
 
     def test_post_endpoint_error_handler(self):
         """Test POST /security-scan error handling path."""
-        from security_scan import app
         from unittest.mock import patch
+
+        from security_scan import app
 
         client = TestClient(app)
 
@@ -1350,7 +1354,6 @@ class TestFastAPIEndpointTests(unittest.TestCase):
     def test_main_function_uvicorn_import(self):
         """Test main() imports uvicorn when FastAPI is available."""
         import sys
-        import importlib
 
         import security_scan as ss
 
@@ -1365,7 +1368,7 @@ class TestFastAPIEndpointTests(unittest.TestCase):
             if not hasattr(ss, "uvicorn"):
                 # uvicorn module should be importable
                 try:
-                    import uvicorn
+                    import uvicorn  # noqa: F401 - intentionally unused to check availability
 
                     # If we get here, uvicorn is available
                     pass
