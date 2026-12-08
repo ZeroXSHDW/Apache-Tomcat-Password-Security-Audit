@@ -104,9 +104,6 @@ VERSION_COMPLIANCE: dict[str, dict[str, str | int]] = {
     },
 }
 
-# Supported versions
-SUPPORTED_VERSIONS = list(VERSION_COMPLIANCE)
-
 
 def map_full_version(full_version: str) -> str | None:
     """Map a full version string (e.g. "9.0.65") to a supported family ("9.0").
