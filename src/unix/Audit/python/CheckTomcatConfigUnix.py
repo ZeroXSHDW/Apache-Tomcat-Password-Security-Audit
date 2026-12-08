@@ -19,7 +19,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from xml.parsers import expat
 
 # Configure logging (avoid duplicate handlers if module is re-imported)
@@ -672,7 +672,7 @@ def write_csv_log(message: str) -> None:
     Args:
         message: The message to write to the log.
     """
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
     fd = _open_log_file()
     if fd is None:
