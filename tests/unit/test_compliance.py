@@ -841,6 +841,40 @@ class TestCompliance:
         result = check_user_compliance("10.1", user, config)
         assert result == "Compliant", f"Expected Compliant for 10.1, got {result}"
 
+    def test_check_user_compliance_unknown_tomcat_version(self):
+        """Test check_user_compliance with unknown Tomcat version returns Non-compliant."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16,
+        )
+        user = UserInfo(
+            username="test",
+            password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774",
+            roles="manager",
+        )
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("11.0", user, config)  # Unknown version
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
+    def test_check_user_compliance_empty_password(self):
+        """Test check_user_compliance with empty password (Plaintext type)."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16,
+        )
+        user = UserInfo(
+            username="test",
+            password="",  # Empty password
+            roles="manager",
+        )
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("9.0", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
 
 if __name__ == "__main__":
     unittest.main()
