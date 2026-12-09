@@ -1,13 +1,13 @@
 # Test Coverage Result
 
-**Date**: Sun Dec 06 2026
+**Date**: Wed Dec 09 2026
 
 ## Summary
 
-- **Total tests**: 287 passed
-- **Coverage**: **94%** (Stmts: 483, Missed: 25)
+- **Total tests**: 272 passed
+- **Coverage**: **95%** (Stmts: 458, Missed: 24)
 - **Minimum required**: 80%
-- **Status**: ✅ **Pass** (14% above minimum)
+- **Status**: ✅ **Pass** (19% above minimum)
 
 ## Coverage Details
 
@@ -17,16 +17,15 @@ The `coverage` tool measured statement coverage across the source code in:
 
 | Metric | Value |
 |--------|-------|
-| Total Statements | 483 |
-| Missed Statements | 25 |
-| Coverage Percentage | 94% |
+| Total Statements | 482 |
+| Missed Statements | 24 |
+| Coverage Percentage | 95% |
 
 ## Test Results
 
-All 287 unit tests passed across the following test files:
+All 272 unit tests passed across the following test files:
 
 - `tests/unit/test_account_hygiene.py`
-- `tests/unit/test_bash_generate_hash.sh`
 - `tests/unit/test_compliance.py`
 - `tests/unit/test_main_audit.py`
 - `tests/unit/test_password_detection.py`
@@ -43,7 +42,7 @@ HTML coverage report is available at: `htmlcov/index.html`
 |--------|------------|---------|--------|----------|
 | `src/api/__init__.py` | 2 | 2 | 0 | 100% |
 | `src/api/security_scan.py` | 134 | 118 | 16 | 88% |
-| `src/unix/Audit/python/CheckTomcatConfigUnix.py` | 347 | 338 | 9 | 97% |
+| `src/unix/Audit/python/CheckTomcatConfigUnix.py` | 346 | 334 | 12 | 97% |
 
 ## Remaining Uncovered Lines
 
@@ -56,13 +55,12 @@ The missed lines are primarily in:
 
 ### src/unix/Audit/python/CheckTomcatConfigUnix.py
 - Lines 27->35: Branch in map_full_version
-- Lines 164->161, 175->179, 193->188, 195-196: Exception handling in detect_tomcat_version
-- Lines 248->251: Edge case in password type detection
-- Lines 329-330: Exception handling in XML parsing
+- Lines 165->162, 176->180, 194->189, 196-197: Exception handling in detect_tomcat_version
+- Lines 328-329: Exception handling in XML parsing
 - Line 491: Edge case in compliance checking
-- Lines 604->600, 632, 640: find_tomcat_config branches
-- Lines 687-688: Security-sensitive code paths (O_NOFOLLOW handling)
-- Lines 803->807: main() CLI argument handling (root check)
+- Lines 603->599, 631, 639: find_tomcat_config branches
+- Lines 686-687: Security-sensitive code paths (O_NOFOLLOW handling)
+- Lines 802->806: main() CLI argument handling (root check)
 
 ## Command
 
