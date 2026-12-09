@@ -1474,10 +1474,10 @@ class TestMainFunctionCli(unittest.TestCase):
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
-            with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf):
-            with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
-                with patch("os.geteuid", return_value=1000):  # Not root
-                    with patch.object(sys, "exit"):
-                        with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                            CheckTomcatConfigUnix.main()
-                            mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")
+            with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf), \
+             patch.object(sys, "argv", ["CheckTomcatConfigUnix"]), \
+             patch("os.geteuid", return_value=1000):  # Not root
+                with patch.object(sys, "exit"):
+                    with patch("CheckTomcatConfigUnix.logger") as mock_logger:
+                        CheckTomcatConfigUnix.main()
+                        mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")
