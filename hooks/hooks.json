@@ -30,6 +30,26 @@
           }
         ],
         "description": "Validate Python syntax before writing"
+      },
+      {
+        "matcher": "tool == \"Write\" && tool_input.content matches \"password[[:space:]]*=[[:space:]]*['\\\"]([^'\\\"]+)['\\\"]\" && tool_input.file_path matches \"tomcat-users\\\\.xml$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '[Security Hook] Plaintext password detected in tomcat-users.xml. Verify this is intentional and the password will be hashed on Tomcat restart.'"
+          }
+        ],
+        "description": "Warn on plaintext passwords in tomcat-users.xml"
+      },
+      {
+        "matcher": "tool == \"Write\" && tool_input.content matches \"iterations[[:space:]]*=[[:space:]]*['\\\"]?\\d+['\\\"]?\" && tool_input.file_path matches \"(server\\\\.xml|tomcat-users\\\\.xml)$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "iterations=$(echo '$tool_input.content' | grep -oP 'iterations[[:space:]]*=[[:space:]]*\\K\\d+'); if [ -n '$iterations' ] && [ '$iterations' -lt 10000 ]; then echo '[Security Warning] Iterations=$iterations is below minimum 10000'; fi"
+          }
+        ],
+        "description": "Warn on low PBKDF2 iteration count"
       }
     ],
     "PostToolUse": [
@@ -62,6 +82,36 @@
           }
         ],
         "description": "Log documentation updates"
+      },
+      {
+        "matcher": "tool == \"Write\" && tool_input.file_path matches \"tomcat-users\\\\.xml$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import xml.etree.ElementTree as ET; tree = ET.parse('$file_path'); users = tree.findall('.//user'); print(f'[Validation] Found {len(users)} users in tomcat-users.xml')\""
+          }
+        ],
+        "description": "Validate tomcat-users.xml after write"
+      },
+      {
+        "matcher": "tool == \"Edit\" && tool_input.file_path matches \"security_scan\\\\.py$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -q 'password.*=.*\\\"\\*\\*\\*REDACTED\\*\\*\\*\\\"' \"$file_path\" && echo '[Security Hook] Password redaction check passed' || echo '[Warning] Verify password redaction in API responses'"
+          }
+        ],
+        "description": "Verify password redaction in API code changes"
+      },
+      {
+        "matcher": "tool == \"Write\" && tool_input.file_path matches \"\\\\.py$\"",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -q 'O_NOFOLLOW' \"$file_path\" 2>/dev/null && echo '[Security Check] O_NOFOLLOW flag found for symlink protection' || echo '[Info] O_NOFOLLOW not found - verify file access is secure'"
+          }
+        ],
+        "description": "Check for symlink protection in Python file writes"
       }
     ]
   }

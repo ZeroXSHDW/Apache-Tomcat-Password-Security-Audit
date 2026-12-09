@@ -141,8 +141,7 @@ def test_salted_sha256_64hex_colon_salt():
 
 - `tomcat-security/` — Apache Tomcat password security compliance (NIST 800-53 IA-5, CIS Benchmark)
 - `security-reviewer/` — General security vulnerability detection and remediation
-- `python-patterns/` — Python idioms and best practices
-- `tdd-workflow/` — TDD workflow process (if available in your ECC installation)
+- `python-patterns/` — Python idioms and best practices for security code
 - `code-reviewer/` — Code review for test quality and coverage
 - `account-hygiene/` — Tomcat account security (default accounts, duplicates)
 
