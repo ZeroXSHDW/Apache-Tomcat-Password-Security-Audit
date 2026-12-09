@@ -24,7 +24,7 @@ try:
 except ImportError:
     FASTAPI_AVAILABLE = False
 
-from CheckTomcatConfigUnix import (
+from unix.Audit.python.CheckTomcatConfigUnix import (
     UserInfo,
     check_config_compliance,
     check_user_compliance,
@@ -337,9 +337,9 @@ def main() -> None:
     print("  GET  /security-scan - Run security audit (query params)")
     print("  GET  /health - Health check")
     print("")
-    print("Start the server with: uvicorn src.api.security_scan:app --reload")
+    print("Start the server with: uvicorn api.security_scan:app --reload")
 
-    uvicorn.run("src.api.security_scan:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run("api.security_scan:app", host="0.0.0.0", port=8000, reload=False)
 
 
 if __name__ == "__main__":

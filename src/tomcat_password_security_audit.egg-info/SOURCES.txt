@@ -10,3 +10,4 @@ src/tomcat_password_security_audit.egg-info/entry_points.txt
 src/tomcat_password_security_audit.egg-info/requires.txt
 src/tomcat_password_security_audit.egg-info/top_level.txt
 src/unix/Audit/python/CheckTomcatConfigUnix.py
+src/unix/Audit/python/py.typed
