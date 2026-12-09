@@ -753,5 +753,86 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
             self.assertTrue(data["success"])
 
 
+class TestFastAPIMainFunction(unittest.TestCase):
+    """Test main() function edge cases for coverage."""
+
+    def test_main_function_without_fastapi_available(self):
+        """Test main() when FASTAPI_AVAILABLE is False."""
+        import security_scan as ss
+        import sys
+
+        original_fastapi = ss.FASTAPI_AVAILABLE
+        original_uvicorn = sys.modules.get('uvicorn')
+
+        try:
+            # Simulate FastAPI unavailable
+            ss.FASTAPI_AVAILABLE = False
+            sys.modules['uvicorn'] = __import__('unittest.mock').mock.MagicMock()
+
+            with self.assertRaises(SystemExit) as context:
+                ss.main()
+
+            self.assertEqual(context.exception.code, 1)
+        finally:
+            ss.FASTAPI_AVAILABLE = original_fastapi
+            if original_uvicorn is not None:
+                sys.modules['uvicorn'] = original_uvicorn
+            elif 'uvicorn' in sys.modules:
+                del sys.modules['uvicorn']
+
+    def test_main_function_import_error_path(self):
+        """Test main() handles import error for uvicorn."""
+        # This tests the branch at lines 332-342 in security_scan.py
+        # The main() function doesn't catch ImportError, it lets it propagate
+        import security_scan as ss
+        import sys
+
+        # Save original imports
+        original_fastapi = ss.FASTAPI_AVAILABLE
+        original_uvicorn = sys.modules.get('uvicorn')
+
+        try:
+            # Test main with FASTAPI_AVAILABLE = True but uvicorn import fails
+            ss.FASTAPI_AVAILABLE = True
+
+            # Mock uvicorn import to fail
+            import builtins
+            original_import = builtins.__import__
+
+            def mock_import(name, *args, **kwargs):
+                if name == 'uvicorn':
+                    raise ImportError("uvicorn not available")
+                return original_import(name, *args, **kwargs)
+
+            builtins.__import__ = mock_import
+
+            # main() will try to import uvicorn and raise ImportError
+            with self.assertRaises(ImportError):
+                ss.main()
+        finally:
+            ss.FASTAPI_AVAILABLE = original_fastapi
+            builtins.__import__ = original_import
+            if original_uvicorn is not None:
+                sys.modules['uvicorn'] = original_uvicorn
+            elif 'uvicorn' in sys.modules:
+                del sys.modules['uvicorn']
+
+
+class TestSecurityScanApiMainFunction(unittest.TestCase):
+    """Test API main function behavior."""
+
+    def test_main_function_signature_and_callable(self):
+        """Test that main function exists and is callable."""
+        from security_scan import main
+
+        self.assertTrue(callable(main))
+
+    def test_main_app_attribute(self):
+        """Test that app attribute exists when FastAPI is available."""
+        from security_scan import app
+
+        self.assertTrue(callable(app))
+
+
 if __name__ == "__main__":
     unittest.main()
