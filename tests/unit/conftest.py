@@ -1,12 +1,13 @@
 """Pytest fixtures for Tomcat audit tests.
 
-This module provides shared fixtures to consolidate duplicate test setup
-patterns across multiple test files.
+This module provides shared fixtures and helpers to consolidate duplicate
+test setup patterns across multiple test files.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 from typing import TYPE_CHECKING
 
@@ -64,6 +65,30 @@ STANDARD_EMPTY_SERVER_XML = (
 )
 
 STANDARD_EMPTY_TOMCAT_USERS_XML = '<?xml version="1.0"?><tomcat-users/>'
+
+# Shared server.xml template with placeholder for credential handler config
+SERVER_XML_TEMPLATE = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<Server>\n'
+    '  <Service>\n'
+    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">\n'
+    '      <CredentialHandler\n'
+    '        className="{handler}"\n'
+    '        algorithm="{algorithm}"\n'
+    '        iterations="{iterations}"\n'
+    '        saltLength="{salt_length}"/>\n'
+    '    </Realm>\n'
+    '  </Service>\n'
+    '</Server>'
+)
+
+
+def _cleanup_tree(path: str) -> None:
+    """Remove a directory tree, ignoring errors.
+
+    This is used by unittest.TestCase.addCleanup for test methods.
+    """
+    shutil.rmtree(path, ignore_errors=True)
 
 
 @pytest.fixture

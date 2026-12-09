@@ -1476,8 +1476,8 @@ class TestMainFunctionCli(unittest.TestCase):
 
             with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf), \
              patch.object(sys, "argv", ["CheckTomcatConfigUnix"]), \
-             patch("os.geteuid", return_value=1000):  # Not root
-                with patch.object(sys, "exit"):
-                    with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                        CheckTomcatConfigUnix.main()
-                        mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")
+             patch("os.geteuid", return_value=1000), \
+             patch.object(sys, "exit"), \
+             patch("CheckTomcatConfigUnix.logger") as mock_logger:
+             CheckTomcatConfigUnix.main()
+             mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")

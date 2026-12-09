@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -831,7 +832,6 @@ class TestMainFunction:
             # Simulate FastAPI not being available
             ss.FASTAPI_AVAILABLE = False
             # Import a mock uvicorn first
-            from unittest.mock import MagicMock
             sys.modules['uvicorn'] = MagicMock()
 
             with pytest.raises(SystemExit) as exc_info:
@@ -878,8 +878,6 @@ class TestSecurityScanApiMainFunction(unittest.TestCase):
 
     def test_main_without_fastapi(self):
         """Test main() behavior without FastAPI."""
-        from unittest.mock import MagicMock
-
         # We need to test that main() handles the FastAPI_AVAILABLE=False case
         # This prints a message and exits with code 1
         import security_scan as ss
