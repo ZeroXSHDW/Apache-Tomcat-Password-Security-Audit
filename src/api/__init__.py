@@ -5,5 +5,6 @@ from .security_scan import (
     app,
     run_security_scan,
 )
+from .cli_scan import main as cli_main
 
-__all__ = ["app", "run_security_scan", "SecurityScanResult"]
+__all__ = ["app", "run_security_scan", "SecurityScanResult", "cli_main"]

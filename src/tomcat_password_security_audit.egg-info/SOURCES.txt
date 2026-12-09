@@ -2,6 +2,7 @@ LICENSE
 README.md
 pyproject.toml
 src/api/__init__.py
+src/api/cli_scan.py
 src/api/security_scan.py
 src/tomcat_password_security_audit.egg-info/PKG-INFO
 src/tomcat_password_security_audit.egg-info/SOURCES.txt
