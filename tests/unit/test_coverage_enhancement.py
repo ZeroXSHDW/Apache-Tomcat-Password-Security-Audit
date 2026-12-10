@@ -31,7 +31,6 @@ from CheckTomcatConfigUnix import (
     detect_tomcat_version,
     find_tomcat_config,
     map_full_version,
-    write_csv_log,
 )
 
 
@@ -231,9 +230,9 @@ class TestMainFunctionCli(unittest.TestCase):
 
     def test_main_with_custom_path_not_exists(self):
         """main() with non-existent custom path exits with error."""
-        from CheckTomcatConfigUnix import main
-
         import sys
+
+        from CheckTomcatConfigUnix import main
 
         original_argv = sys.argv
 
@@ -627,8 +626,9 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
 
     def test_health_check_json_response(self):
         """Test /health endpoint returns correct JSON."""
-        from security_scan import app
         from fastapi.testclient import TestClient
+
+        from security_scan import app
 
         client = TestClient(app)
         response = client.get("/health")
@@ -640,8 +640,9 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
 
     def test_root_endpoint_json_response(self):
         """Test / endpoint returns correct JSON."""
-        from security_scan import app
         from fastapi.testclient import TestClient
+
+        from security_scan import app
 
         client = TestClient(app)
         response = client.get("/")
@@ -655,8 +656,9 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
 
     def test_post_security_scan_with_compliant_config_returns_secure(self):
         """Test POST /security-scan with fully compliant config returns Secure."""
-        from security_scan import app
         from fastapi.testclient import TestClient
+
+        from security_scan import app
 
         client = TestClient(app)
 
@@ -696,8 +698,9 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
 
     def test_post_security_scan_with_server_non_compliance(self):
         """Test POST /security-scan detects server non-compliance."""
-        from security_scan import app
         from fastapi.testclient import TestClient
+
+        from security_scan import app
 
         client = TestClient(app)
 
@@ -742,8 +745,9 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
 
     def test_get_security_scan_with_compliant_config(self):
         """Test GET /security-scan with compliant config."""
-        from security_scan import app
         from fastapi.testclient import TestClient
+
+        from security_scan import app
 
         client = TestClient(app)
 
@@ -787,8 +791,9 @@ class TestFastAPIMainFunction(unittest.TestCase):
 
     def test_main_function_without_fastapi_available(self):
         """Test main() when FASTAPI_AVAILABLE is False."""
-        import security_scan as ss
         import sys
+
+        import security_scan as ss
 
         original_fastapi = ss.FASTAPI_AVAILABLE
         original_uvicorn = sys.modules.get("uvicorn")
@@ -813,8 +818,9 @@ class TestFastAPIMainFunction(unittest.TestCase):
         """Test main() handles import error for uvicorn."""
         # This tests the branch at lines 332-342 in security_scan.py
         # The main() function doesn't catch ImportError, it lets it propagate
-        import security_scan as ss
         import sys
+
+        import security_scan as ss
 
         # Save original imports
         original_fastapi = ss.FASTAPI_AVAILABLE

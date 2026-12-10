@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pathlib import Path  # noqa: F401
 
 # Standard XML content templates
 STANDARD_SERVER_XML = (

@@ -49,8 +49,6 @@ class TestCliScanOutputFormat(unittest.TestCase):
 
     def test_output_has_expected_keys(self):
         """Test that CLI output contains all expected keys."""
-        import argparse
-        from io import StringIO
 
         from api.cli_scan import main
 
@@ -101,7 +99,6 @@ class TestCliScanOutputFormat(unittest.TestCase):
                 # Capture print output
                 import builtins
 
-                original_print = builtins.print
                 builtins.print = mock_print
 
                 main()
@@ -146,7 +143,6 @@ class TestCliScanOutputFormat(unittest.TestCase):
                 # Capture print output
                 import builtins
 
-                original_print = builtins.print
                 builtins.print = lambda *args, **kwargs: output.__setitem__(
                     0, " ".join(str(a) for a in args)
                 )
