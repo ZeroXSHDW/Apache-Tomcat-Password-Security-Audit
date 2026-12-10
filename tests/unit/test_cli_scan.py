@@ -29,7 +29,7 @@ class TestCliScanMainFunction(unittest.TestCase):
 
     def test_main_function_exists(self):
         """Test main function is importable."""
-        from api.cli_scan import main
+        from cli_scan import main
 
         assert callable(main)
 
@@ -37,7 +37,7 @@ class TestCliScanMainFunction(unittest.TestCase):
         """Test main function has correct signature."""
         import inspect
 
-        from api.cli_scan import main
+        from cli_scan import main
 
         sig = inspect.signature(main)
         # main() takes no required parameters

@@ -13,7 +13,7 @@ import sys
 
 # When running as a module, import from the local package
 # The run_security_scan function is in security_scan.py in the same directory
-from .security_scan import run_security_scan
+from security_scan import run_security_scan
 
 
 def main() -> None:

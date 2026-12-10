@@ -86,38 +86,28 @@ class TestScanResponse:
 class TestRunSecurityScan:
     """Test run_security_scan function."""
 
-    def test_scan_with_config_path_valid(self):
+    def test_scan_with_config_path_valid(self, tmp_tomcat_conf_with_custom_xml):
         """Test scanning with valid config path and proper Tomcat detection."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, "conf")
-            os.makedirs(conf)
+        # Use fixture to create conf with custom XML
+        conf = tmp_tomcat_conf_with_custom_xml(
+            server_xml=(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                "<Server><Service/>"
+                '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                '        <CredentialHandler className="org.apache.catalina.realm.'
+                'MessageDigestCredentialHandler" algorithm="MD5"/>'
+                "    </Realm></Service></Server>"
+            ),
+            users_xml=(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
+            ),
+        )
 
-            # Create server.xml with MD5 CredentialHandler
-            with open(os.path.join(conf, "server.xml"), "w") as f:
-                f.write(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    "<Server><Service/>"
-                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
-                    '        <CredentialHandler className="org.apache.catalina.realm.'
-                    'MessageDigestCredentialHandler" algorithm="MD5"/>'
-                    "    </Realm></Service></Server>"
-                )
-
-            # Create tomcat-users.xml with plaintext password
-            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
-                )
-
-            # Also create RELEASE-NOTES for Tomcat version detection
-            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
-                f.write("Apache Tomcat Version 9.0.50\n")
-
-            result = run_security_scan(config_path=conf)
-            assert result.config_path == conf
-            # tomcat_version may be None if version can't be determined
-            # from the config path alone; that's acceptable
+        result = run_security_scan(config_path=conf)
+        assert result.config_path == conf
+        # tomcat_version may be None if version can't be determined
+        # from the config path alone; that's acceptable
 
     def test_scan_with_config_path_nonexistent(self):
         """Test scanning with nonexistent config path."""
@@ -149,34 +139,25 @@ class TestRunSecurityScan:
             assert result.error is not None
             assert "tomcat-users.xml" in result.error
 
-    def test_scan_include_details(self):
+    def test_scan_include_details(self, tmp_tomcat_conf_with_custom_xml):
         """Test scanning with include_details=True."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, "conf")
-            os.makedirs(conf)
+        conf = tmp_tomcat_conf_with_custom_xml(
+            server_xml=(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                "<Server><Service/>"
+                '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                '        <CredentialHandler className="org.apache.catalina.realm.'
+                'MessageDigestCredentialHandler" algorithm="SHA-256"/>'
+                "    </Realm></Service></Server>"
+            ),
+            users_xml=(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
+            ),
+        )
 
-            with open(os.path.join(conf, "server.xml"), "w") as f:
-                f.write(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    "<Server><Service/>"
-                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
-                    '        <CredentialHandler className="org.apache.catalina.realm.'
-                    'MessageDigestCredentialHandler" algorithm="SHA-256"/>'
-                    "    </Realm></Service></Server>"
-                )
-
-            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
-                )
-
-            # Also create RELEASE-NOTES for version detection
-            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
-                f.write("Apache Tomcat Version 9.0.50\n")
-
-            result = run_security_scan(config_path=conf, include_details=True)
-            assert result.config_path == conf
+        result = run_security_scan(config_path=conf, include_details=True)
+        assert result.config_path == conf
 
     def test_scan_auto_detect_config(self):
         """Test scanning with auto-detection (no config_path)."""
@@ -211,64 +192,45 @@ class TestRunSecurityScan:
             # When auto-detecting, config_path may be None; just verify it runs without error
             assert result is not None
 
-    def test_scan_empty_users(self):
+    def test_scan_empty_users(self, tmp_tomcat_conf_with_custom_xml):
         """Test scanning with empty users list."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, "conf")
-            os.makedirs(conf)
+        conf = tmp_tomcat_conf_with_custom_xml(
+            server_xml=(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                "<Server><Service/>"
+                '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                '        <CredentialHandler className="org.apache.catalina.realm.'
+                'MessageDigestCredentialHandler" algorithm="SHA-256"/>'
+                "    </Realm></Service></Server>"
+            ),
+            users_xml='<?xml version="1.0" encoding="UTF-8"?>\n<tomcat-users/>',
+        )
 
-            with open(os.path.join(conf, "server.xml"), "w") as f:
-                f.write(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    "<Server><Service/>"
-                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
-                    '        <CredentialHandler className="org.apache.catalina.realm.'
-                    'MessageDigestCredentialHandler" algorithm="SHA-256"/>'
-                    "    </Realm></Service></Server>"
-                )
+        result = run_security_scan(config_path=conf)
+        assert result.config_path == conf
+        assert len(result.users) == 0
 
-            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tomcat-users/>')
-
-            # Also create RELEASE-NOTES for version detection
-            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
-                f.write("Apache Tomcat Version 9.0.50\n")
-
-            result = run_security_scan(config_path=conf)
-            assert result.config_path == conf
-            assert len(result.users) == 0
-
-    def test_scan_compliance_check(self):
+    def test_scan_compliance_check(self, tmp_tomcat_conf_with_custom_xml):
         """Test that compliance is checked properly with valid config."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, "conf")
-            os.makedirs(conf)
+        conf = tmp_tomcat_conf_with_custom_xml(
+            server_xml=(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                "<Server><Service/>"
+                '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
+                '        <CredentialHandler className="org.apache.catalina.realm.'
+                'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
+                ' iterations="10000" saltLength="16"/>'
+                "    </Realm></Service></Server>"
+            ),
+            users_xml=(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
+            ),
+        )
 
-            # Compliant config: 9.0 with PBKDF2
-            with open(os.path.join(conf, "server.xml"), "w") as f:
-                f.write(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    "<Server><Service/>"
-                    '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
-                    '        <CredentialHandler className="org.apache.catalina.realm.'
-                    'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
-                    ' iterations="10000" saltLength="16"/>'
-                    "    </Realm></Service></Server>"
-                )
-
-            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<tomcat-users><user username="testuser" password="s3cret" roles="manager"/></tomcat-users>'
-                )
-
-            # Also create RELEASE-NOTES for version detection
-            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
-                f.write("Apache Tomcat Version 9.0.50\n")
-
-            result = run_security_scan(config_path=conf)
-            assert result is not None
-            assert hasattr(result, "server_compliance")
+        result = run_security_scan(config_path=conf)
+        assert result is not None
+        assert hasattr(result, "server_compliance")
 
     def test_scan_error_handling(self):
         """Test error handling in run_security_scan."""
@@ -278,32 +240,23 @@ class TestRunSecurityScan:
         assert result is not None
         assert hasattr(result, "error")
 
-    def test_scan_result_fields(self):
+    def test_scan_result_fields(self, tmp_tomcat_conf_with_custom_xml):
         """Test that scan result has all expected fields."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, "conf")
-            os.makedirs(conf)
+        conf = tmp_tomcat_conf_with_custom_xml(
+            server_xml='<?xml version="1.0"?><Server/><Service/>',
+            users_xml='<?xml version="1.0"?><tomcat-users/>',
+        )
 
-            with open(os.path.join(conf, "server.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><Server/><Service/>')
-
-            with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><tomcat-users/>')
-
-            # Also create RELEASE-NOTES for version detection
-            with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
-                f.write("Apache Tomcat Version 9.0.50\n")
-
-            result = run_security_scan(config_path=conf)
-            assert hasattr(result, "scan_timestamp")
-            assert hasattr(result, "config_path")
-            assert hasattr(result, "tomcat_version")
-            assert hasattr(result, "server_config")
-            assert hasattr(result, "server_compliance")
-            assert hasattr(result, "users")
-            assert hasattr(result, "overall_status")
-            assert hasattr(result, "findings")
-            assert hasattr(result, "error")
+        result = run_security_scan(config_path=conf)
+        assert hasattr(result, "scan_timestamp")
+        assert hasattr(result, "config_path")
+        assert hasattr(result, "tomcat_version")
+        assert hasattr(result, "server_config")
+        assert hasattr(result, "server_compliance")
+        assert hasattr(result, "users")
+        assert hasattr(result, "overall_status")
+        assert hasattr(result, "findings")
+        assert hasattr(result, "error")
 
     def test_scan_include_details_redacts_password(self):
         """Test that include_details=True shows REDACTED password."""
