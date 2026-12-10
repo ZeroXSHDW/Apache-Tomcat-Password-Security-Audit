@@ -15,9 +15,7 @@ import pytest
 
 sys.path.insert(
     0,
-    os.path.join(
-        os.path.dirname(__file__), "..", "..", "src", "api"
-    ),
+    os.path.join(os.path.dirname(__file__), "..", "..", "src", "api"),
 )
 from fastapi.testclient import TestClient
 
@@ -389,10 +387,10 @@ class TestRunSecurityScan:
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<tomcat-users>'
+                    "<tomcat-users>"
                     '  <user username="user1" password="hash1:salt1" roles="manager"/>'
                     '  <user username="user1" password="hash2:salt2" roles="user"/>'
-                    '</tomcat-users>'
+                    "</tomcat-users>"
                 )
 
             # Also create RELEASE-NOTES for version detection
@@ -423,10 +421,10 @@ class TestRunSecurityScan:
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<tomcat-users>'
+                    "<tomcat-users>"
                     '  <user username="tomcat" password="hash:salt" roles="manager"/>'
                     '  <user username="admin" password="hash:salt" roles="admin"/>'
-                    '</tomcat-users>'
+                    "</tomcat-users>"
                 )
 
             # Also create RELEASE-NOTES for version detection
@@ -434,7 +432,9 @@ class TestRunSecurityScan:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
             result = run_security_scan(config_path=conf)
-            assert any("Default Tomcat account" in finding for finding in result.findings)
+            assert any(
+                "Default Tomcat account" in finding for finding in result.findings
+            )
             assert result.overall_status == "Insecure"
 
 
@@ -520,7 +520,9 @@ class TestFastAPIEndpoints:
             )
             assert response.status_code == 200
             data = response.json()
-            assert data["success"] is True or data["success"] is False  # depends on config
+            assert (
+                data["success"] is True or data["success"] is False
+            )  # depends on config
             assert "result" in data
 
     def test_security_scan_post_with_include_details(self):
@@ -683,7 +685,9 @@ class TestFastAPIEndpoints:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
             # GET request with include_details=True
-            response = client.get("/security-scan", params={"config_path": conf, "include_details": True})
+            response = client.get(
+                "/security-scan", params={"config_path": conf, "include_details": True}
+            )
             assert response.status_code == 200
             data = response.json()
             assert data["result"] is not None
@@ -743,14 +747,14 @@ class TestFastAPIEndpoints:
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<Server>\n'
-                    '    <Service>\n'
+                    "<Server>\n"
+                    "    <Service>\n"
                     '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">\n'
                     '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
                     '                                 algorithm="PBKDF2WithHmacSHA512" iterations="10000" saltLength="16" keyLength="256"/>\n'
-                    '        </Realm>\n'
-                    '    </Service>\n'
-                    '</Server>'
+                    "        </Realm>\n"
+                    "    </Service>\n"
+                    "</Server>"
                 )
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
@@ -826,13 +830,13 @@ class TestMainFunction:
         import security_scan as ss
 
         original_fastapi = ss.FASTAPI_AVAILABLE
-        original_uvicorn = sys.modules.get('uvicorn')
+        original_uvicorn = sys.modules.get("uvicorn")
 
         try:
             # Simulate FastAPI not being available
             ss.FASTAPI_AVAILABLE = False
             # Import a mock uvicorn first
-            sys.modules['uvicorn'] = MagicMock()
+            sys.modules["uvicorn"] = MagicMock()
 
             with pytest.raises(SystemExit) as exc_info:
                 ss.main()
@@ -841,9 +845,9 @@ class TestMainFunction:
         finally:
             ss.FASTAPI_AVAILABLE = original_fastapi
             if original_uvicorn is not None:
-                sys.modules['uvicorn'] = original_uvicorn
-            elif 'uvicorn' in sys.modules:
-                del sys.modules['uvicorn']
+                sys.modules["uvicorn"] = original_uvicorn
+            elif "uvicorn" in sys.modules:
+                del sys.modules["uvicorn"]
 
 
 class TestApiModule:
@@ -883,12 +887,12 @@ class TestSecurityScanApiMainFunction(unittest.TestCase):
         import security_scan as ss
 
         original_fastapi = ss.FASTAPI_AVAILABLE
-        original_uvicorn = sys.modules.get('uvicorn')
+        original_uvicorn = sys.modules.get("uvicorn")
 
         try:
             # Simulate FastAPI not being available
             ss.FASTAPI_AVAILABLE = False
-            sys.modules['uvicorn'] = MagicMock()
+            sys.modules["uvicorn"] = MagicMock()
 
             with self.assertRaises(SystemExit) as context:
                 ss.main()
@@ -897,9 +901,9 @@ class TestSecurityScanApiMainFunction(unittest.TestCase):
         finally:
             ss.FASTAPI_AVAILABLE = original_fastapi
             if original_uvicorn is not None:
-                sys.modules['uvicorn'] = original_uvicorn
-            elif 'uvicorn' in sys.modules:
-                del sys.modules['uvicorn']
+                sys.modules["uvicorn"] = original_uvicorn
+            elif "uvicorn" in sys.modules:
+                del sys.modules["uvicorn"]
 
 
 class TestFastAPIUnavailableBranches(unittest.TestCase):
@@ -1104,8 +1108,7 @@ class TestFastAPIEndpointTests(unittest.TestCase):
                 f.write("Apache Tomcat Version 9.0.50\n")
 
             response = client.post(
-                "/security-scan",
-                json={"config_path": conf, "include_details": True}
+                "/security-scan", json={"config_path": conf, "include_details": True}
             )
 
             assert response.status_code == 200
@@ -1147,8 +1150,7 @@ class TestFastAPIEndpointTests(unittest.TestCase):
                 f.write("Apache Tomcat Version 9.0.50\n")
 
             response = client.post(
-                "/security-scan",
-                json={"config_path": conf, "include_details": False}
+                "/security-scan", json={"config_path": conf, "include_details": False}
             )
 
             assert response.status_code == 200
@@ -1221,10 +1223,10 @@ class TestFastAPIEndpointTests(unittest.TestCase):
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<tomcat-users>'
+                    "<tomcat-users>"
                     '  <user username="user1" password="hash1:salt1" roles="manager"/>'
                     '  <user username="user1" password="hash2:salt2" roles="user"/>'
-                    '</tomcat-users>'
+                    "</tomcat-users>"
                 )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
@@ -1260,10 +1262,10 @@ class TestFastAPIEndpointTests(unittest.TestCase):
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<tomcat-users>'
+                    "<tomcat-users>"
                     '  <user username="tomcat" password="hash:salt" roles="manager"/>'
                     '  <user username="admin" password="hash:salt" roles="admin"/>'
-                    '</tomcat-users>'
+                    "</tomcat-users>"
                 )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
@@ -1273,4 +1275,7 @@ class TestFastAPIEndpointTests(unittest.TestCase):
 
             assert response.status_code == 200
             data = response.json()
-            assert any("Default Tomcat account" in finding for finding in data["result"]["findings"])
+            assert any(
+                "Default Tomcat account" in finding
+                for finding in data["result"]["findings"]
+            )

@@ -45,31 +45,28 @@ Examples:
 Exit Codes:
   0: Configuration is secure
   1: Configuration has security issues or error occurred
-        """
+        """,
     )
     parser.add_argument(
-        "-p", "--path",
+        "-p",
+        "--path",
         help="Custom Tomcat configuration path (conf directory)",
-        default=None
+        default=None,
     )
     parser.add_argument(
-        "-d", "--details",
+        "-d",
+        "--details",
         help="Include password details (redacted) in output",
-        action="store_true"
+        action="store_true",
     )
     parser.add_argument(
-        "-q", "--quiet",
-        help="Suppress logging output (JSON only)",
-        action="store_true"
+        "-q", "--quiet", help="Suppress logging output (JSON only)", action="store_true"
     )
 
     args = parser.parse_args()
 
     # Run the security scan
-    result = run_security_scan(
-        config_path=args.path,
-        include_details=args.details
-    )
+    result = run_security_scan(config_path=args.path, include_details=args.details)
 
     # Build message
     message = "Scan completed successfully"
@@ -88,9 +85,9 @@ Exit Codes:
             "users": result.users,
             "overall_status": result.overall_status,
             "findings": result.findings,
-            "error": result.error
+            "error": result.error,
         },
-        "message": message
+        "message": message,
     }
 
     print(json.dumps(output, indent=2))

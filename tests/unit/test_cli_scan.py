@@ -14,9 +14,7 @@ import unittest
 
 sys.path.insert(
     0,
-    os.path.join(
-        os.path.dirname(__file__), "..", "..", "src", "api"
-    ),
+    os.path.join(os.path.dirname(__file__), "..", "..", "src", "api"),
 )
 sys.path.insert(
     0,
@@ -62,7 +60,7 @@ class TestCliScanOutputFormat(unittest.TestCase):
             os.makedirs(conf)
 
             # Create server.xml with compliant config
-            server_xml = '''<?xml version="1.0" encoding="UTF-8"?>
+            server_xml = """<?xml version="1.0" encoding="UTF-8"?>
 <Server>
     <Service>
         <Realm className="org.apache.catalina.realm.UserDatabaseRealm">
@@ -72,7 +70,7 @@ class TestCliScanOutputFormat(unittest.TestCase):
                                saltLength="16"/>
         </Realm>
     </Service>
-</Server>'''
+</Server>"""
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(server_xml)
 
@@ -132,7 +130,7 @@ class TestCliScanOutputFormat(unittest.TestCase):
         # Create a temp directory with invalid config (missing files)
         with tempfile.TemporaryDirectory() as tmp:
             conf = os.path.join(tmp, "nonexistent")
-            
+
             # Mock sys.argv and call main
             original_argv = sys.argv
             original_exit = sys.exit
@@ -149,15 +147,21 @@ class TestCliScanOutputFormat(unittest.TestCase):
                 import builtins
 
                 original_print = builtins.print
-                builtins.print = lambda *args, **kwargs: output.__setitem__(0, ' '.join(str(a) for a in args))
+                builtins.print = lambda *args, **kwargs: output.__setitem__(
+                    0, " ".join(str(a) for a in args)
+                )
 
                 from api.cli_scan import main
+
                 main()
 
                 # Verify error is present
                 if output[0]:
                     data = json.loads(output[0])
-                    assert data.get("success") is False or data.get("result", {}).get("error") is not None
+                    assert (
+                        data.get("success") is False
+                        or data.get("result", {}).get("error") is not None
+                    )
             finally:
                 sys.argv = original_argv
                 sys.exit = original_exit
@@ -173,9 +177,9 @@ class TestCliScanOptions(unittest.TestCase):
             os.makedirs(conf)
 
             with open(os.path.join(conf, "server.xml"), "w") as f:
-                f.write('<Server></Server>')
+                f.write("<Server></Server>")
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write('<tomcat-users></tomcat-users>')
+                f.write("<tomcat-users></tomcat-users>")
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
@@ -188,21 +192,21 @@ class TestCliScanOptions(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 cwd="/home/user/repos/Apache-Tomcat-Password-Security-Audit",
-                env=env
+                env=env,
             )
 
             # Should run without error (exit code may vary based on config)
             # Extract JSON from output (might have logging before it)
             stdout = result.stdout.strip()
-            lines = stdout.split('\n')
+            lines = stdout.split("\n")
             json_start = -1
             for i, line in enumerate(lines):
-                if line.strip().startswith('{'):
+                if line.strip().startswith("{"):
                     json_start = i
                     break
-            
+
             if json_start >= 0:
-                json_output = '\n'.join(lines[json_start:])
+                json_output = "\n".join(lines[json_start:])
                 data = json.loads(json_output)
                 assert "success" in data or "error" in json_output.lower()
             else:
@@ -220,7 +224,7 @@ class TestCliScanOptions(unittest.TestCase):
             conf = os.path.join(tmp, "conf")
             os.makedirs(conf)
 
-            server_xml = '''<?xml version="1.0" encoding="UTF-8"?>
+            server_xml = """<?xml version="1.0" encoding="UTF-8"?>
 <Server>
     <Service>
         <Realm className="org.apache.catalina.realm.UserDatabaseRealm">
@@ -230,12 +234,14 @@ class TestCliScanOptions(unittest.TestCase):
                                saltLength="16"/>
         </Realm>
     </Service>
-</Server>'''
+</Server>"""
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(server_xml)
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write('<tomcat-users><user username="test" password="secret" roles="manager"/></tomcat-users>')
+                f.write(
+                    '<tomcat-users><user username="test" password="secret" roles="manager"/></tomcat-users>'
+                )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
@@ -249,23 +255,25 @@ class TestCliScanOptions(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 cwd="/home/user/repos/Apache-Tomcat-Password-Security-Audit",
-                env=env
+                env=env,
             )
 
             # Extract JSON from output
             stdout = result.stdout.strip()
-            lines = stdout.split('\n')
+            lines = stdout.split("\n")
             json_start = -1
             for i, line in enumerate(lines):
-                if line.strip().startswith('{'):
+                if line.strip().startswith("{"):
                     json_start = i
                     break
-            
+
             if json_start >= 0:
-                json_output = '\n'.join(lines[json_start:])
+                json_output = "\n".join(lines[json_start:])
                 data = json.loads(json_output)
                 if data.get("result", {}).get("users"):
-                    assert data["result"]["users"][0].get("password") == "***REDACTED***"
+                    assert (
+                        data["result"]["users"][0].get("password") == "***REDACTED***"
+                    )
 
 
 class TestCliScanExitCodes(unittest.TestCase):
@@ -278,7 +286,7 @@ class TestCliScanExitCodes(unittest.TestCase):
             os.makedirs(conf)
 
             # Create compliant configuration
-            server_xml = '''<?xml version="1.0" encoding="UTF-8"?>
+            server_xml = """<?xml version="1.0" encoding="UTF-8"?>
 <Server>
     <Service>
         <Realm className="org.apache.catalina.realm.UserDatabaseRealm">
@@ -288,12 +296,14 @@ class TestCliScanExitCodes(unittest.TestCase):
                                saltLength="16"/>
         </Realm>
     </Service>
-</Server>'''
+</Server>"""
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(server_xml)
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write('<tomcat-users><user username="appuser" password="hash:1234567890abcdef" roles="tomcat"/></tomcat-users>')
+                f.write(
+                    '<tomcat-users><user username="appuser" password="hash:1234567890abcdef" roles="tomcat"/></tomcat-users>'
+                )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
@@ -307,20 +317,20 @@ class TestCliScanExitCodes(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 cwd="/home/user/repos/Apache-Tomcat-Password-Security-Audit",
-                env=env
+                env=env,
             )
 
             # Extract JSON from output
             stdout = result.stdout.strip()
-            lines = stdout.split('\n')
+            lines = stdout.split("\n")
             json_start = -1
             for i, line in enumerate(lines):
-                if line.strip().startswith('{'):
+                if line.strip().startswith("{"):
                     json_start = i
                     break
-            
+
             if json_start >= 0:
-                json_output = '\n'.join(lines[json_start:])
+                json_output = "\n".join(lines[json_start:])
                 data = json.loads(json_output)
                 if data["result"]["overall_status"] == "Secure":
                     assert result.returncode == 0
@@ -335,7 +345,7 @@ class TestCliScanExitCodes(unittest.TestCase):
             os.makedirs(conf)
 
             # Create insecure configuration (plaintext password)
-            server_xml = '''<?xml version="1.0" encoding="UTF-8"?>
+            server_xml = """<?xml version="1.0" encoding="UTF-8"?>
 <Server>
     <Service>
         <Realm className="org.apache.catalina.realm.UserDatabaseRealm">
@@ -345,12 +355,14 @@ class TestCliScanExitCodes(unittest.TestCase):
                                saltLength="16"/>
         </Realm>
     </Service>
-</Server>'''
+</Server>"""
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(server_xml)
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write('<tomcat-users><user username="admin" password="secret" roles="manager"/></tomcat-users>')
+                f.write(
+                    '<tomcat-users><user username="admin" password="secret" roles="manager"/></tomcat-users>'
+                )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
@@ -364,20 +376,20 @@ class TestCliScanExitCodes(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 cwd="/home/user/repos/Apache-Tomcat-Password-Security-Audit",
-                env=env
+                env=env,
             )
 
             # Extract JSON from output
             stdout = result.stdout.strip()
-            lines = stdout.split('\n')
+            lines = stdout.split("\n")
             json_start = -1
             for i, line in enumerate(lines):
-                if line.strip().startswith('{'):
+                if line.strip().startswith("{"):
                     json_start = i
                     break
-            
+
             if json_start >= 0:
-                json_output = '\n'.join(lines[json_start:])
+                json_output = "\n".join(lines[json_start:])
                 data = json.loads(json_output)
                 # Should have findings for plaintext password
                 assert data["result"]["overall_status"] == "Insecure"

@@ -23,9 +23,7 @@ sys.path.insert(
 )
 sys.path.insert(
     0,
-    os.path.join(
-        os.path.dirname(__file__), "..", "..", "src", "api"
-    ),
+    os.path.join(os.path.dirname(__file__), "..", "..", "src", "api"),
 )
 
 from CheckTomcatConfigUnix import (
@@ -128,6 +126,7 @@ class TestXmlParsingErrorPaths(unittest.TestCase):
                 f.write(malformed_xml)
 
             import xml.etree.ElementTree as ET
+
             with self.assertRaises(ET.ParseError):
                 _parse_xml_file(server_xml)
 
@@ -147,9 +146,9 @@ class TestXmlParsingErrorPaths(unittest.TestCase):
 
     def test_parse_xml_with_entities_rejected(self):
         """XML with entity declarations is rejected."""
-        malicious_xml = '''<?xml version="1.0"?>
+        malicious_xml = """<?xml version="1.0"?>
 <!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
-<config>&xxe;</config>'''
+<config>&xxe;</config>"""
 
         with tempfile.TemporaryDirectory() as tmp:
             server_xml = os.path.join(tmp, "xxe.xml")
@@ -157,6 +156,7 @@ class TestXmlParsingErrorPaths(unittest.TestCase):
                 f.write(malicious_xml)
 
             import xml.etree.ElementTree as ET
+
             with self.assertRaises(ET.ParseError) as context:
                 _parse_xml_file(server_xml)
             self.assertIn("entity declarations are not allowed", str(context.exception))
@@ -190,6 +190,7 @@ class TestCsvLogErrorHandling(unittest.TestCase):
             log_file = os.path.join(tmp, "test.csv")
 
             import CheckTomcatConfigUnix
+
             original_log_file = CheckTomcatConfigUnix.LOG_FILE
             CheckTomcatConfigUnix.LOG_FILE = log_file
 
@@ -208,6 +209,7 @@ class TestCsvLogErrorHandling(unittest.TestCase):
             log_file = os.path.join(tmp, "test.csv")
 
             import CheckTomcatConfigUnix
+
             original_log_file = CheckTomcatConfigUnix.LOG_FILE
             CheckTomcatConfigUnix.LOG_FILE = log_file
 
@@ -232,6 +234,7 @@ class TestMainFunctionCli(unittest.TestCase):
         from CheckTomcatConfigUnix import main
 
         import sys
+
         original_argv = sys.argv
 
         try:
@@ -314,7 +317,9 @@ class TestParseServerXmlEdgeCases(unittest.TestCase):
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 # Secure salted password
-                f.write('<tomcat-users><user username="test" password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef" roles="admin"/></tomcat-users>')
+                f.write(
+                    '<tomcat-users><user username="test" password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef" roles="admin"/></tomcat-users>'
+                )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 8.0.51\n")
@@ -458,18 +463,20 @@ class TestRunSecurityScanEdgeCases(unittest.TestCase):
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<Server>\n'
-                    '    <Service>\n'
+                    "<Server>\n"
+                    "    <Service>\n"
                     '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">\n'
                     '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" '
                     '                                 algorithm="PBKDF2WithHmacSHA512" keyLength="not-a-number"/>\n'
-                    '        </Realm>\n'
-                    '    </Service>\n'
-                    '</Server>'
+                    "        </Realm>\n"
+                    "    </Service>\n"
+                    "</Server>"
                 )
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><tomcat-users><user username="test" password="secret" roles="admin"/></tomcat-users>')
+                f.write(
+                    '<?xml version="1.0"?><tomcat-users><user username="test" password="secret" roles="admin"/></tomcat-users>'
+                )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
@@ -548,7 +555,11 @@ class TestCheckUserComplianceBranchCoverage(unittest.TestCase):
             iterations=10000,
             salt_length=16,
         )
-        user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="r")
+        user = UserInfo(
+            username="test",
+            password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef",
+            roles="r",
+        )
         user.password_type = "Salted_PBKDF2"
         user.is_secure = True
 
@@ -568,11 +579,17 @@ class TestCheckUserComplianceBranchCoverage(unittest.TestCase):
                 credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler"
                 if version in ["8.0", "8.5"]
                 else "org.apache.catalina.realm.SecretKeyCredentialHandler",
-                algorithm="SHA-512" if version in ["8.0", "8.5"] else "PBKDF2WithHmacSHA512",
+                algorithm="SHA-512"
+                if version in ["8.0", "8.5"]
+                else "PBKDF2WithHmacSHA512",
                 iterations=100,  # Too low
                 salt_length=16,
             )
-            user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="r")
+            user = UserInfo(
+                username="test",
+                password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef",
+                roles="r",
+            )
             user.password_type = "Salted_PBKDF2"
             user.is_secure = True
 
@@ -593,7 +610,11 @@ class TestCheckUserComplianceBranchCoverage(unittest.TestCase):
             iterations=100,  # Too low
             salt_length=16,
         )
-        user = UserInfo(username="test", password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef", roles="r")
+        user = UserInfo(
+            username="test",
+            password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef",
+            roles="r",
+        )
         user.password_type = "Salted_PBKDF2"
         user.is_secure = True
 
@@ -647,13 +668,13 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<Server>\n'
-                    '    <Service>\n'
+                    "<Server>\n"
+                    "    <Service>\n"
                     '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">\n'
                     '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512" iterations="10000" saltLength="16"/>\n'
-                    '        </Realm>\n'
-                    '    </Service>\n'
-                    '</Server>'
+                    "        </Realm>\n"
+                    "    </Service>\n"
+                    "</Server>"
                 )
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
@@ -688,18 +709,20 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<Server>\n'
-                    '    <Service>\n'
+                    "<Server>\n"
+                    "    <Service>\n"
                     '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">\n'
                     '            <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="MD5"/>\n'
-                    '        </Realm>\n'
-                    '    </Service>\n'
-                    '</Server>'
+                    "        </Realm>\n"
+                    "    </Service>\n"
+                    "</Server>"
                 )
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 # Use a password that will be detected as plaintext
-                f.write('<?xml version="1.0"?><tomcat-users><user username="test" password="plainpass" roles="admin"/></tomcat-users>')
+                f.write(
+                    '<?xml version="1.0"?><tomcat-users><user username="test" password="plainpass" roles="admin"/></tomcat-users>'
+                )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
@@ -711,7 +734,9 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
             # success=True means scan ran successfully, not that config is secure
             self.assertTrue(data["success"])
             # Check for non-compliance findings
-            self.assertTrue(any("non-compliant" in f.lower() for f in data["result"]["findings"]))
+            self.assertTrue(
+                any("non-compliant" in f.lower() for f in data["result"]["findings"])
+            )
             # overall_status should be Insecure
             self.assertEqual(data["result"]["overall_status"], "Insecure")
 
@@ -730,23 +755,27 @@ class TestFastAPIEndpointsDirect(unittest.TestCase):
             with open(os.path.join(conf, "server.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<Server>\n'
-                    '    <Service>\n'
+                    "<Server>\n"
+                    "    <Service>\n"
                     '        <Realm className="org.apache.catalina.realm.UserDatabaseRealm">\n'
                     '            <CredentialHandler className="org.apache.catalina.realm.SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512" iterations="10000" saltLength="16"/>\n'
-                    '        </Realm>\n'
-                    '    </Service>\n'
-                    '</Server>'
+                    "        </Realm>\n"
+                    "    </Service>\n"
+                    "</Server>"
                 )
 
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 # Secure salted password
-                f.write('<?xml version="1.0"?><tomcat-users><user username="testuser" password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef" roles="admin"/></tomcat-users>')
+                f.write(
+                    '<?xml version="1.0"?><tomcat-users><user username="testuser" password="4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef" roles="admin"/></tomcat-users>'
+                )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
-            response = client.get("/security-scan", params={"config_path": conf, "include_details": True})
+            response = client.get(
+                "/security-scan", params={"config_path": conf, "include_details": True}
+            )
 
             self.assertEqual(response.status_code, 200)
             data = response.json()
@@ -762,12 +791,12 @@ class TestFastAPIMainFunction(unittest.TestCase):
         import sys
 
         original_fastapi = ss.FASTAPI_AVAILABLE
-        original_uvicorn = sys.modules.get('uvicorn')
+        original_uvicorn = sys.modules.get("uvicorn")
 
         try:
             # Simulate FastAPI unavailable
             ss.FASTAPI_AVAILABLE = False
-            sys.modules['uvicorn'] = __import__('unittest.mock').mock.MagicMock()
+            sys.modules["uvicorn"] = __import__("unittest.mock").mock.MagicMock()
 
             with self.assertRaises(SystemExit) as context:
                 ss.main()
@@ -776,9 +805,9 @@ class TestFastAPIMainFunction(unittest.TestCase):
         finally:
             ss.FASTAPI_AVAILABLE = original_fastapi
             if original_uvicorn is not None:
-                sys.modules['uvicorn'] = original_uvicorn
-            elif 'uvicorn' in sys.modules:
-                del sys.modules['uvicorn']
+                sys.modules["uvicorn"] = original_uvicorn
+            elif "uvicorn" in sys.modules:
+                del sys.modules["uvicorn"]
 
     def test_main_function_import_error_path(self):
         """Test main() handles import error for uvicorn."""
@@ -789,7 +818,7 @@ class TestFastAPIMainFunction(unittest.TestCase):
 
         # Save original imports
         original_fastapi = ss.FASTAPI_AVAILABLE
-        original_uvicorn = sys.modules.get('uvicorn')
+        original_uvicorn = sys.modules.get("uvicorn")
 
         try:
             # Test main with FASTAPI_AVAILABLE = True but uvicorn import fails
@@ -797,10 +826,11 @@ class TestFastAPIMainFunction(unittest.TestCase):
 
             # Mock uvicorn import to fail
             import builtins
+
             original_import = builtins.__import__
 
             def mock_import(name, *args, **kwargs):
-                if name == 'uvicorn':
+                if name == "uvicorn":
                     raise ImportError("uvicorn not available")
                 return original_import(name, *args, **kwargs)
 
@@ -813,9 +843,9 @@ class TestFastAPIMainFunction(unittest.TestCase):
             ss.FASTAPI_AVAILABLE = original_fastapi
             builtins.__import__ = original_import
             if original_uvicorn is not None:
-                sys.modules['uvicorn'] = original_uvicorn
-            elif 'uvicorn' in sys.modules:
-                del sys.modules['uvicorn']
+                sys.modules["uvicorn"] = original_uvicorn
+            elif "uvicorn" in sys.modules:
+                del sys.modules["uvicorn"]
 
 
 class TestSecurityScanApiMainFunction(unittest.TestCase):

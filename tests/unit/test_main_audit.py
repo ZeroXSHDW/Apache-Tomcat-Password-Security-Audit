@@ -168,7 +168,8 @@ class TestDetectTomcatVersion(unittest.TestCase):
             # Create minimal jar-like structure (we just need the file to exist)
             # The subprocess will try to unzip it and fail gracefully
             import zipfile
-            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+
+            with zipfile.ZipFile(catalina_jar, "w") as zf:
                 # Create MANIFEST.MF with version
                 manifest_content = (
                     "Manifest-Version: 1.0\n"
@@ -191,7 +192,7 @@ class TestDetectTomcatVersion(unittest.TestCase):
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
             # Create a file that can't be processed as a zip
-            with open(catalina_jar, 'w') as f:
+            with open(catalina_jar, "w") as f:
                 f.write("Not a valid jar file")
 
             result = detect_tomcat_version(tmp)
@@ -1136,11 +1137,12 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
     def test_catalina_jar_with_valid_manifest(self):
         """Test version detection from catalina.jar with valid manifest."""
         import zipfile
+
         with tempfile.TemporaryDirectory() as tmp:
             catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
-            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+            with zipfile.ZipFile(catalina_jar, "w") as zf:
                 manifest_content = (
                     "Manifest-Version: 1.0\n"
                     "Implementation-Title: Apache Tomcat\n"
@@ -1155,11 +1157,12 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
     def test_catalina_jar_with_101_version(self):
         """Test version detection from catalina.jar with 10.1 version."""
         import zipfile
+
         with tempfile.TemporaryDirectory() as tmp:
             catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
-            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+            with zipfile.ZipFile(catalina_jar, "w") as zf:
                 manifest_content = (
                     "Manifest-Version: 1.0\n"
                     "Implementation-Title: Apache Tomcat\n"
@@ -1178,7 +1181,7 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
             # Create a file that can't be processed as a zip
-            with open(catalina_jar, 'w') as f:
+            with open(catalina_jar, "w") as f:
                 f.write("Not a valid jar file")
 
             result = detect_tomcat_version(tmp)
@@ -1188,11 +1191,12 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
     def test_catalina_jar_with_no_implementation_version(self):
         """Test version detection when catalina.jar has no Implementation-Version."""
         import zipfile
+
         with tempfile.TemporaryDirectory() as tmp:
             catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
-            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+            with zipfile.ZipFile(catalina_jar, "w") as zf:
                 manifest_content = (
                     "Manifest-Version: 1.0\n"
                     "Implementation-Title: Apache Tomcat\n"
@@ -1201,7 +1205,9 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
                 zf.writestr("META-INF/MANIFEST.MF", manifest_content)
 
             result = detect_tomcat_version(tmp)
-            assert result is None, f"Expected None when no version in manifest, got {result}"
+            assert result is None, (
+                f"Expected None when no version in manifest, got {result}"
+            )
 
 
 class TestFindTomcatConfigFallback(unittest.TestCase):
@@ -1216,17 +1222,22 @@ class TestFindTomcatConfigFallback(unittest.TestCase):
             os.makedirs(opt_tomcat_conf)
 
             with open(os.path.join(opt_tomcat_conf, "server.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+                f.write(
+                    '<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>'
+                )
             with open(os.path.join(opt_tomcat_conf, "tomcat-users.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><tomcat-users/>')
 
             # We need to patch _SEARCH_ROOTS to include our tmp
             import CheckTomcatConfigUnix
+
             original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
             try:
                 CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
                 result = CheckTomcatConfigUnix.find_tomcat_config()
-                assert result == opt_tomcat_conf, f"Expected {opt_tomcat_conf}, got {result}"
+                assert result == opt_tomcat_conf, (
+                    f"Expected {opt_tomcat_conf}, got {result}"
+                )
             finally:
                 CheckTomcatConfigUnix._SEARCH_ROOTS = original_search_roots
 
@@ -1238,11 +1249,14 @@ class TestFindTomcatConfigFallback(unittest.TestCase):
             os.makedirs(conf_dir)
 
             with open(os.path.join(conf_dir, "server.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+                f.write(
+                    '<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>'
+                )
             with open(os.path.join(conf_dir, "tomcat-users.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><tomcat-users/>')
 
             import CheckTomcatConfigUnix
+
             original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
             try:
                 CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
@@ -1263,6 +1277,7 @@ class TestFindTomcatConfigFallback(unittest.TestCase):
             # Missing tomcat-users.xml
 
             import CheckTomcatConfigUnix
+
             original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
             try:
                 CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
@@ -1444,13 +1459,14 @@ class TestMainFunctionCli(unittest.TestCase):
             raise SystemExit(code)
 
         with (
-            patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=None),
+            patch("CheckTomcatConfigUnix.find_tomcat_config", return_value=None),
             patch.object(sys, "argv", ["CheckTomcatConfigUnix"]),
             # Make sys.exit raise SystemExit
             patch.object(sys, "exit", side_effect=mock_exit),
             patch("CheckTomcatConfigUnix.logger"),
         ):
             import CheckTomcatConfigUnix
+
             importlib.reload(CheckTomcatConfigUnix)
             with self.assertRaises(SystemExit) as cm:
                 CheckTomcatConfigUnix.main()
@@ -1468,16 +1484,22 @@ class TestMainFunctionCli(unittest.TestCase):
             conf = os.path.join(tmp, "conf")
             os.makedirs(conf)
             with open(os.path.join(conf, "server.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+                f.write(
+                    '<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>'
+                )
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><tomcat-users/>')
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
-            with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf), \
-             patch.object(sys, "argv", ["CheckTomcatConfigUnix"]), \
-             patch("os.geteuid", return_value=1000), \
-             patch.object(sys, "exit"), \
-             patch("CheckTomcatConfigUnix.logger") as mock_logger:
-             CheckTomcatConfigUnix.main()
-             mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")
+            with (
+                patch("CheckTomcatConfigUnix.find_tomcat_config", return_value=conf),
+                patch.object(sys, "argv", ["CheckTomcatConfigUnix"]),
+                patch("os.geteuid", return_value=1000),
+                patch.object(sys, "exit"),
+                patch("CheckTomcatConfigUnix.logger") as mock_logger,
+            ):
+                CheckTomcatConfigUnix.main()
+                mock_logger.warning.assert_any_call(
+                    "Not running as root. Some checks may be limited."
+                )

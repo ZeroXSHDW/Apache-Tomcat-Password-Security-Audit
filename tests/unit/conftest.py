@@ -19,12 +19,12 @@ if TYPE_CHECKING:
 # Standard XML content templates
 STANDARD_SERVER_XML = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<Server><Service/>'
+    "<Server><Service/>"
     '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
     '        <CredentialHandler className="org.apache.catalina.realm.'
     'SecretKeyCredentialHandler" algorithm="PBKDF2WithHmacSHA512"'
     ' iterations="10000" saltLength="16"/>'
-    '    </Realm></Service></Server>'
+    "    </Realm></Service></Server>"
 )
 
 STANDARD_TOMCAT_USERS_XML = (
@@ -34,34 +34,33 @@ STANDARD_TOMCAT_USERS_XML = (
 
 STANDARD_SERVER_XML_MD5 = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<Server><Service/>'
+    "<Server><Service/>"
     '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
     '        <CredentialHandler className="org.apache.catalina.realm.'
     'MessageDigestCredentialHandler" algorithm="MD5"/>'
-    '    </Realm></Service></Server>'
+    "    </Realm></Service></Server>"
 )
 
 STANDARD_SERVER_XML_SHA256 = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<Server><Service/>'
+    "<Server><Service/>"
     '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
     '        <CredentialHandler className="org.apache.catalina.realm.'
     'MessageDigestCredentialHandler" algorithm="SHA-256"/>'
-    '    </Realm></Service></Server>'
+    "    </Realm></Service></Server>"
 )
 
 STANDARD_SERVER_XML_SHA512 = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<Server><Service/>'
+    "<Server><Service/>"
     '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">'
     '        <CredentialHandler className="org.apache.catalina.realm.'
     'MessageDigestCredentialHandler" algorithm="SHA-512"/>'
-    '    </Realm></Service></Server>'
+    "    </Realm></Service></Server>"
 )
 
 STANDARD_EMPTY_SERVER_XML = (
-    '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<Server><Service/></Server>'
+    '<?xml version="1.0" encoding="UTF-8"?>\n<Server><Service/></Server>'
 )
 
 STANDARD_EMPTY_TOMCAT_USERS_XML = '<?xml version="1.0"?><tomcat-users/>'
@@ -69,17 +68,17 @@ STANDARD_EMPTY_TOMCAT_USERS_XML = '<?xml version="1.0"?><tomcat-users/>'
 # Shared server.xml template with placeholder for credential handler config
 SERVER_XML_TEMPLATE = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<Server>\n'
-    '  <Service>\n'
+    "<Server>\n"
+    "  <Service>\n"
     '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">\n'
-    '      <CredentialHandler\n'
+    "      <CredentialHandler\n"
     '        className="{handler}"\n'
     '        algorithm="{algorithm}"\n'
     '        iterations="{iterations}"\n'
     '        saltLength="{salt_length}"/>\n'
-    '    </Realm>\n'
-    '  </Service>\n'
-    '</Server>'
+    "    </Realm>\n"
+    "  </Service>\n"
+    "</Server>"
 )
 
 
@@ -94,10 +93,10 @@ def _cleanup_tree(path: str) -> None:
 @pytest.fixture
 def tmp_tomcat_home():
     """Create a temporary Tomcat home directory with RELEASE-NOTES.
-    
+
     Yields the path to the temp directory. Creates RELEASE-NOTES
     file with standard Tomcat version for version detection.
-    
+
     Example:
         def test_something(tmp_tomcat_home):
             version_file = os.path.join(tmp_tomcat_home, "RELEASE-NOTES")
@@ -113,62 +112,62 @@ def tmp_tomcat_home():
 @pytest.fixture
 def tmp_tomcat_conf(tmp_tomcat_home):
     """Create a temporary Tomcat conf directory with server.xml and tomcat-users.xml.
-    
+
     This is the most commonly used fixture - creates a complete but minimal
     Tomcat configuration structure with standard files.
-    
+
     Args:
         tmp_tomcat_home: Parent fixture providing temp directory
-        
+
     Yields: Path to the conf directory
     """
     conf = os.path.join(tmp_tomcat_home, "conf")
     os.makedirs(conf)
-    
+
     server_xml_path = os.path.join(conf, "server.xml")
     with open(server_xml_path, "w") as f:
         f.write(STANDARD_SERVER_XML)
-    
+
     users_xml_path = os.path.join(conf, "tomcat-users.xml")
     with open(users_xml_path, "w") as f:
         f.write(STANDARD_TOMCAT_USERS_XML)
-    
+
     yield conf
 
 
 @pytest.fixture
 def tmp_tomcat_9x(tmp_tomcat_home):
     """Create a Tomcat 9.x structure with PBKDF2-compliant config.
-    
+
     Creates a full Tomcat 9.0 structure including:
     - apache-tomcat-9.0.85 directory
     - conf/ with server.xml and tomcat-users.xml
     - RELEASE-NOTES for version detection
-    
+
     Yields: Path to the conf directory
     """
     tomcat_dir = os.path.join(tmp_tomcat_home, "apache-tomcat-9.0.85")
     conf = os.path.join(tomcat_dir, "conf")
     os.makedirs(conf)
-    
+
     with open(os.path.join(tomcat_dir, "RELEASE-NOTES"), "w") as f:
         f.write("Apache Tomcat Version 9.0.85\n")
-    
+
     with open(os.path.join(conf, "server.xml"), "w") as f:
         f.write(STANDARD_SERVER_XML)
-    
+
     with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
         f.write(STANDARD_TOMCAT_USERS_XML)
-    
+
     yield conf
 
 
 @pytest.fixture
 def tmp_tomcat_conf_with_custom_xml(tmp_tomcat_home):
     """Factory fixture to create conf directory with custom XML content.
-    
+
     Returns a function that creates a conf directory with specified XML files.
-    
+
     Example:
         def test_custom_config(tmp_tomcat_conf_with_custom_xml):
             conf = tmp_tomcat_conf_with_custom_xml(
@@ -176,25 +175,26 @@ def tmp_tomcat_conf_with_custom_xml(tmp_tomcat_home):
                 users_xml="<tomcat-users/>"
             )
     """
+
     def _create_conf(
         server_xml: str = STANDARD_SERVER_XML,
         users_xml: str = STANDARD_TOMCAT_USERS_XML,
-        release_notes: str = "Apache Tomcat Version 9.0.50\n"
+        release_notes: str = "Apache Tomcat Version 9.0.50\n",
     ) -> str:
         conf = os.path.join(tmp_tomcat_home, "conf")
         os.makedirs(conf)
-        
+
         with open(os.path.join(conf, "server.xml"), "w") as f:
             f.write(server_xml)
-        
+
         with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
             f.write(users_xml)
-        
+
         with open(os.path.join(tmp_tomcat_home, "RELEASE-NOTES"), "w") as f:
             f.write(release_notes)
-        
+
         return conf
-    
+
     return _create_conf
 
 
