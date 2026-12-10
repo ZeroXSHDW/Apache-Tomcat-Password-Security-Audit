@@ -25,6 +25,9 @@ sys.path.insert(
 
 import CheckTomcatConfigUnix as audit
 
+# Import shared helper from conftest.py to avoid duplicate definitions
+from conftest import _cleanup_tree  # noqa: F401 - Imported via pytest, added for explicit access
+
 
 class TestMapFullVersion(unittest.TestCase):
     """Test full-version -> family mapping."""
@@ -325,12 +328,6 @@ class TestCsvLogSecurity(unittest.TestCase):
             self.assertIn("test message", content)
         finally:
             audit.LOG_FILE = original
-
-
-def _cleanup_tree(path: str) -> None:
-    import shutil
-
-    shutil.rmtree(path, ignore_errors=True)
 
 
 if __name__ == "__main__":

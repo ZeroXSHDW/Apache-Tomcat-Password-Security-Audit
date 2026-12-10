@@ -86,8 +86,13 @@ def _cleanup_tree(path: str) -> None:
     """Remove a directory tree, ignoring errors.
 
     This is used by unittest.TestCase.addCleanup for test methods.
+    Can also be imported by other test files to avoid duplicate definitions.
     """
     shutil.rmtree(path, ignore_errors=True)
+
+
+# Export for use in other test files
+__all__ = ["_cleanup_tree"]
 
 
 @pytest.fixture
