@@ -91,8 +91,42 @@ def _cleanup_tree(path: str) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
+# Common test constants
+PBKDF2_PASSWORD = "4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef"
+
+
+def _build_tree(
+    server_xml: str,
+    users_xml: str,
+    home_name: str = "apache-tomcat-9.0.85",
+) -> str:
+    """Build a synthetic Tomcat tree for end-to-end testing.
+
+    Creates a temporary directory structure with:
+    - home_name/conf/server.xml
+    - home_name/conf/tomcat-users.xml
+
+    Args:
+        server_xml: Content for server.xml
+        users_xml: Content for tomcat-users.xml
+        home_name: Name of the Tomcat home directory (default: apache-tomcat-9.0.85)
+
+    Returns:
+        Path to the conf directory
+    """
+    tmp = tempfile.mkdtemp()
+    home = os.path.join(tmp, home_name)
+    conf = os.path.join(home, "conf")
+    os.makedirs(conf)
+    with open(os.path.join(conf, "server.xml"), "w", encoding="utf-8") as f:
+        f.write(server_xml)
+    with open(os.path.join(conf, "tomcat-users.xml"), "w", encoding="utf-8") as f:
+        f.write(users_xml)
+    return conf
+
+
 # Export for use in other test files
-__all__ = ["_cleanup_tree"]
+__all__ = ["_cleanup_tree", "_build_tree", "PBKDF2_PASSWORD", "SERVER_XML_TEMPLATE"]
 
 
 @pytest.fixture
