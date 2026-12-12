@@ -25,6 +25,14 @@ sys.path.insert(
 
 import CheckTomcatConfigUnix as audit
 
+# Import shared helpers from conftest.py to avoid duplicate definitions
+from conftest import (
+    SERVER_XML_TEMPLATE,
+    PBKDF2_PASSWORD,
+    _build_tree,
+    _cleanup_tree,
+)
+
 
 class TestMapFullVersion(unittest.TestCase):
     """Test full-version -> family mapping."""
@@ -145,39 +153,8 @@ class TestSecureXmlParsing(unittest.TestCase):
 class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
     """Run the full audit over synthetic Tomcat trees (no install needed)."""
 
-    SERVER_XML_TEMPLATE = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        "<Server>\n"
-        "  <Service>\n"
-        '    <Realm className="org.apache.catalina.realm.UserDatabaseRealm">\n'
-        "      <CredentialHandler\n"
-        '        className="{handler}"\n'
-        '        algorithm="{algorithm}"\n'
-        '        iterations="{iterations}"\n'
-        '        saltLength="{salt_length}"/>\n'
-        "    </Realm>\n"
-        "  </Service>\n"
-        "</Server>"
-    )
-
-    PBKDF2_PASSWORD = "4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef"
-
-    def _build_tree(
-        self, server_xml: str, users_xml: str, home_name: str = "apache-tomcat-9.0.85"
-    ) -> str:
-        tmp = tempfile.mkdtemp()
-        self.addCleanup(_cleanup_tree, tmp)
-        home = os.path.join(tmp, home_name)
-        conf = os.path.join(home, "conf")
-        os.makedirs(conf)
-        with open(os.path.join(conf, "server.xml"), "w", encoding="utf-8") as f:
-            f.write(server_xml)
-        with open(os.path.join(conf, "tomcat-users.xml"), "w", encoding="utf-8") as f:
-            f.write(users_xml)
-        return conf
-
     def _compliant_90_tree(self) -> str:
-        server_xml = self.SERVER_XML_TEMPLATE.format(
+        server_xml = SERVER_XML_TEMPLATE.format(
             handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
             algorithm="PBKDF2WithHmacSHA512",
             iterations="10000",
@@ -186,17 +163,17 @@ class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
         users_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<tomcat-users xmlns="http://tomcat.apache.org/xml">\n'
-            f'  <user username="svc_auditor" password="{self.PBKDF2_PASSWORD}" roles="manager-gui"/>\n'
+            f'  <user username="svc_auditor" password="{PBKDF2_PASSWORD}" roles="manager-gui"/>\n'
             "</tomcat-users>"
         )
-        return self._build_tree(server_xml, users_xml)
+        return _build_tree(server_xml, users_xml)
 
     def test_compliant_90_tree_is_secure(self) -> None:
         conf = self._compliant_90_tree()
         self.assertTrue(audit.audit_tomcat_config(conf))
 
     def test_plaintext_password_is_insecure(self) -> None:
-        server_xml = self.SERVER_XML_TEMPLATE.format(
+        server_xml = SERVER_XML_TEMPLATE.format(
             handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
             algorithm="PBKDF2WithHmacSHA512",
             iterations="10000",
@@ -209,11 +186,11 @@ class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
             "</tomcat-users>"
         )
         self.assertFalse(
-            audit.audit_tomcat_config(self._build_tree(server_xml, users_xml))
+            audit.audit_tomcat_config(_build_tree(server_xml, users_xml))
         )
 
     def test_weak_iterations_is_insecure(self) -> None:
-        server_xml = self.SERVER_XML_TEMPLATE.format(
+        server_xml = SERVER_XML_TEMPLATE.format(
             handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
             algorithm="PBKDF2WithHmacSHA512",
             iterations="100",
@@ -221,15 +198,15 @@ class TestAuditTomcatConfigEndToEnd(unittest.TestCase):
         )
         users_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
-            f'<tomcat-users><user username="admin" password="{self.PBKDF2_PASSWORD}" roles="manager-gui"/></tomcat-users>'
+            f'<tomcat-users><user username="admin" password="{PBKDF2_PASSWORD}" roles="manager-gui"/></tomcat-users>'
         )
         self.assertFalse(
-            audit.audit_tomcat_config(self._build_tree(server_xml, users_xml))
+            audit.audit_tomcat_config(_build_tree(server_xml, users_xml))
         )
 
     def test_unknown_version_returns_false(self) -> None:
-        conf = self._build_tree(
-            self.SERVER_XML_TEMPLATE.format(
+        conf = _build_tree(
+            SERVER_XML_TEMPLATE.format(
                 handler="org.apache.catalina.realm.SecretKeyCredentialHandler",
                 algorithm="PBKDF2WithHmacSHA512",
                 iterations="10000",
@@ -325,12 +302,6 @@ class TestCsvLogSecurity(unittest.TestCase):
             self.assertIn("test message", content)
         finally:
             audit.LOG_FILE = original
-
-
-def _cleanup_tree(path: str) -> None:
-    import shutil
-
-    shutil.rmtree(path, ignore_errors=True)
 
 
 if __name__ == "__main__":

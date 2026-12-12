@@ -2,6 +2,7 @@ LICENSE
 README.md
 pyproject.toml
 src/api/__init__.py
+src/api/cli_scan.py
 src/api/security_scan.py
 src/tomcat_password_security_audit.egg-info/PKG-INFO
 src/tomcat_password_security_audit.egg-info/SOURCES.txt
@@ -9,4 +10,8 @@ src/tomcat_password_security_audit.egg-info/dependency_links.txt
 src/tomcat_password_security_audit.egg-info/entry_points.txt
 src/tomcat_password_security_audit.egg-info/requires.txt
 src/tomcat_password_security_audit.egg-info/top_level.txt
+src/unix/__init__.py
+src/unix/Audit/__init__.py
 src/unix/Audit/python/CheckTomcatConfigUnix.py
+src/unix/Audit/python/__init__.py
+src/unix/Audit/python/py.typed

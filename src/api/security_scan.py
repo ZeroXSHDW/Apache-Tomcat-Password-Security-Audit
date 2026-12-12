@@ -24,7 +24,7 @@ try:
 except ImportError:
     FASTAPI_AVAILABLE = False
 
-from CheckTomcatConfigUnix import (
+from unix.Audit.python.CheckTomcatConfigUnix import (
     UserInfo,
     check_config_compliance,
     check_user_compliance,
@@ -75,11 +75,11 @@ class ScanRequest(BaseModel):
 
     config_path: str | None = Field(
         default=None,
-        description="Path to Tomcat configuration directory (conf). If not provided, auto-detection is used."
+        description="Path to Tomcat configuration directory (conf). If not provided, auto-detection is used.",
     )
     include_details: bool = Field(
         default=False,
-        description="Include detailed password type analysis for each user."
+        description="Include detailed password type analysis for each user.",
     )
 
 
@@ -133,8 +133,10 @@ def run_security_scan(
         conf_path = find_tomcat_config() or ""
 
     if not conf_path:
-        result.error = "Could not locate Tomcat configuration directory. " \
-                      "Ensure Tomcat is installed and server.xml/tomcat-users.xml exist."
+        result.error = (
+            "Could not locate Tomcat configuration directory. "
+            "Ensure Tomcat is installed and server.xml/tomcat-users.xml exist."
+        )
         return result
 
     result.config_path = conf_path
@@ -211,21 +213,28 @@ def run_security_scan(
         default_accounts = find_default_accounts(users)
         if default_accounts:
             result.findings.extend(
-                f"Default Tomcat account must be removed: {username}" for username in default_accounts
+                f"Default Tomcat account must be removed: {username}"
+                for username in default_accounts
             )
 
     # Determine overall status
-    all_users_compliant = all(u["compliance_status"] == "Compliant" for u in result.users) if result.users else True
+    all_users_compliant = (
+        all(u["compliance_status"] == "Compliant" for u in result.users)
+        if result.users
+        else True
+    )
     no_duplicates = len(duplicates) == 0
     no_defaults = len(default_accounts) == 0
 
     result.overall_status = (
-        "Secure" if (
-            result.server_compliance == "Compliant" and
-            all_users_compliant and
-            no_duplicates and
-            no_defaults
-        ) else "Insecure"
+        "Secure"
+        if (
+            result.server_compliance == "Compliant"
+            and all_users_compliant
+            and no_duplicates
+            and no_defaults
+        )
+        else "Insecure"
     )
 
     return result
@@ -233,6 +242,7 @@ def run_security_scan(
 
 # Create FastAPI app if available
 if FASTAPI_AVAILABLE:
+
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI) -> Any:
         """Lifespan context manager for FastAPI app."""
@@ -337,9 +347,9 @@ def main() -> None:
     print("  GET  /security-scan - Run security audit (query params)")
     print("  GET  /health - Health check")
     print("")
-    print("Start the server with: uvicorn src.api.security_scan:app --reload")
+    print("Start the server with: uvicorn api.security_scan:app --reload")
 
-    uvicorn.run("src.api.security_scan:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run("api.security_scan:app", host="0.0.0.0", port=8000, reload=False)
 
 
 if __name__ == "__main__":

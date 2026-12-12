@@ -1,3 +1,4 @@
 [console_scripts]
+security-scan = api.cli_scan:main
 tomcat-audit = unix.Audit.python.CheckTomcatConfigUnix:main
 tomcat-security-scan-api = api.security_scan:main

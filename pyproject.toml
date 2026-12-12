@@ -31,6 +31,7 @@ Documentation = "https://github.com/ZeroXSHDW/Apache-Tomcat-Password-Security-Au
 [project.scripts]
 tomcat-audit = "unix.Audit.python.CheckTomcatConfigUnix:main"
 tomcat-security-scan-api = "api.security_scan:main"
+security-scan = "api.cli_scan:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -77,6 +78,8 @@ no_implicit_optional = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 show_error_codes = true
+explicit_package_bases = true
+mypy_path = "src"
 
 [tool.coverage.run]
 source = ["src/unix/Audit/python", "src/api"]

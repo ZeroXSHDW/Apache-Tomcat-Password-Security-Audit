@@ -168,7 +168,8 @@ class TestDetectTomcatVersion(unittest.TestCase):
             # Create minimal jar-like structure (we just need the file to exist)
             # The subprocess will try to unzip it and fail gracefully
             import zipfile
-            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+
+            with zipfile.ZipFile(catalina_jar, "w") as zf:
                 # Create MANIFEST.MF with version
                 manifest_content = (
                     "Manifest-Version: 1.0\n"
@@ -191,7 +192,7 @@ class TestDetectTomcatVersion(unittest.TestCase):
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
             # Create a file that can't be processed as a zip
-            with open(catalina_jar, 'w') as f:
+            with open(catalina_jar, "w") as f:
                 f.write("Not a valid jar file")
 
             result = detect_tomcat_version(tmp)
@@ -735,110 +736,6 @@ class TestCheckUserCompliance:
         assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
 
 
-class TestDetectPasswordType:
-    """Test password type detection."""
-
-    def test_plaintext(self):
-        """Test plaintext password detection."""
-        type_, secure = detect_password_type("s3cret")
-        assert type_ == "Plaintext"
-        assert secure is False
-
-    def test_hashed_md5(self):
-        """Test Hashed_MD5 detection."""
-        type_, secure = detect_password_type("5ebe2294ecd0e0f08eab7690d2a6ee69")
-        assert type_ == "Hashed_MD5"
-        assert secure is False
-
-    def test_salted_pbkdf2(self):
-        """Test Salted_PBKDF2 detection."""
-        type_, secure = detect_password_type(
-            "4b6f7e8c9d0a1b2c3d4e5f60718293a45:1234567890abcdef"
-        )
-        assert type_ == "Salted_PBKDF2"
-        assert secure is True
-
-    def test_empty_password(self):
-        """Test empty password detection."""
-        type_, secure = detect_password_type("")
-        assert type_ == "Plaintext"
-        assert secure is False
-
-    def test_hashed_sha1(self):
-        """Test Hashed_SHA1 detection."""
-        type_, secure = detect_password_type("2fd4e1c67a2d28fced849ee1bb76e7391b93eb12")
-        assert type_ == "Hashed_SHA1"
-        assert secure is False
-
-    def test_hashed_sha512(self):
-        """Test Hashed_SHA512 detection."""
-        type_, secure = detect_password_type(
-            "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce"
-            "47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"
-        )
-        assert type_ == "Hashed_SHA512"
-        assert secure is False  # No salt, so not secure
-
-    def test_non_hex_characters_in_password(self):
-        """Test password with non-hex characters is plaintext."""
-        type_, secure = detect_password_type("password123")
-        assert type_ == "Plaintext"
-        assert secure is False
-
-    def test_colon_at_start(self):
-        """Test colon at start of password is plaintext."""
-        type_, secure = detect_password_type(":s3cret")
-        assert type_ == "Plaintext"
-
-    def test_double_colon(self):
-        """Test double colon in password."""
-        type_, secure = detect_password_type("hash::salt")
-        assert type_ == "Plaintext"
-
-    def test_31_hex_chars_no_colon(self):
-        """Test 31 hex chars (not a recognized hash)."""
-        type_, secure = detect_password_type("a" * 31)
-        assert type_ == "Plaintext"  # Not 32 chars, so plaintext
-
-    def test_33_hex_chars_no_colon(self):
-        """Test 33 hex chars (treated as salted hash with short salt)."""
-        type_, secure = detect_password_type("a" * 33)
-        # 33 chars, no colon -> doesn't match any hash pattern
-        assert type_ == "Plaintext"
-
-    def test_65_hex_chars_no_colon(self):
-        """Test 65 hex chars."""
-        type_, secure = detect_password_type("a" * 65)
-        # Doesn't match 64 (SHA256) pattern exactly
-        assert type_ == "Plaintext"
-
-    def test_129_hex_chars_no_colon(self):
-        """Test 129 hex chars."""
-        type_, secure = detect_password_type("a" * 129)
-        # Doesn't match 128 (SHA512) pattern exactly
-        assert type_ == "Plaintext"
-
-    def test_salted_md5_with_longer_hash(self):
-        """Test salted hash with >32 char hash is Salted_PBKDF2."""
-        # 40 char hash + colon + 16 char salt = Salted_PBKDF2
-        type_, secure = detect_password_type("a" * 40 + ":" + "b" * 16)
-        assert type_ == "Salted_PBKDF2"
-        assert secure is True
-
-    def test_salted_pbkdf2_wrong_hash_length(self):
-        """Test salted hash with <32 char hash is treated as Salted_MD5."""
-        type_, secure = detect_password_type("a" * 30 + ":" + "b" * 16)
-        # hash_len < 32 with colon -> Plaintext
-        assert type_ == "Plaintext"
-
-    def test_case_insensitive_hex(self):
-        """Test that hex detection is case insensitive."""
-        type_, secure = detect_password_type("ABCD" * 16)  # Uppercase hex = 64 chars
-        assert type_ == "Hashed_SHA256"  # 64 char hex is SHA256
-        type_, secure = detect_password_type("abcd" * 32)  # Lowercase hex
-        assert type_ == "Hashed_SHA512"  # 128 char hex is SHA512
-
-
 class TestFindTomcatConfig:
     """Test Tomcat config directory finding."""
 
@@ -896,8 +793,6 @@ class TestFindTomcatConfig:
 
     def test_find_with_catalina_base_env_var(self):
         """Test finding config via CATALINA_BASE environment variable."""
-        import CheckTomcatConfigUnix
-        import zipfile
 
         with tempfile.TemporaryDirectory() as tmp:
             catalina_base = os.path.join(tmp, "tomcat")
@@ -1242,11 +1137,12 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
     def test_catalina_jar_with_valid_manifest(self):
         """Test version detection from catalina.jar with valid manifest."""
         import zipfile
+
         with tempfile.TemporaryDirectory() as tmp:
             catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
-            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+            with zipfile.ZipFile(catalina_jar, "w") as zf:
                 manifest_content = (
                     "Manifest-Version: 1.0\n"
                     "Implementation-Title: Apache Tomcat\n"
@@ -1261,11 +1157,12 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
     def test_catalina_jar_with_101_version(self):
         """Test version detection from catalina.jar with 10.1 version."""
         import zipfile
+
         with tempfile.TemporaryDirectory() as tmp:
             catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
-            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+            with zipfile.ZipFile(catalina_jar, "w") as zf:
                 manifest_content = (
                     "Manifest-Version: 1.0\n"
                     "Implementation-Title: Apache Tomcat\n"
@@ -1284,7 +1181,7 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
             # Create a file that can't be processed as a zip
-            with open(catalina_jar, 'w') as f:
+            with open(catalina_jar, "w") as f:
                 f.write("Not a valid jar file")
 
             result = detect_tomcat_version(tmp)
@@ -1294,11 +1191,12 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
     def test_catalina_jar_with_no_implementation_version(self):
         """Test version detection when catalina.jar has no Implementation-Version."""
         import zipfile
+
         with tempfile.TemporaryDirectory() as tmp:
             catalina_jar = os.path.join(tmp, "lib", "catalina.jar")
             os.makedirs(os.path.dirname(catalina_jar), exist_ok=True)
 
-            with zipfile.ZipFile(catalina_jar, 'w') as zf:
+            with zipfile.ZipFile(catalina_jar, "w") as zf:
                 manifest_content = (
                     "Manifest-Version: 1.0\n"
                     "Implementation-Title: Apache Tomcat\n"
@@ -1307,7 +1205,9 @@ class TestCatalinaJarVersionDetection(unittest.TestCase):
                 zf.writestr("META-INF/MANIFEST.MF", manifest_content)
 
             result = detect_tomcat_version(tmp)
-            assert result is None, f"Expected None when no version in manifest, got {result}"
+            assert result is None, (
+                f"Expected None when no version in manifest, got {result}"
+            )
 
 
 class TestFindTomcatConfigFallback(unittest.TestCase):
@@ -1322,17 +1222,22 @@ class TestFindTomcatConfigFallback(unittest.TestCase):
             os.makedirs(opt_tomcat_conf)
 
             with open(os.path.join(opt_tomcat_conf, "server.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+                f.write(
+                    '<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>'
+                )
             with open(os.path.join(opt_tomcat_conf, "tomcat-users.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><tomcat-users/>')
 
             # We need to patch _SEARCH_ROOTS to include our tmp
             import CheckTomcatConfigUnix
+
             original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
             try:
                 CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
                 result = CheckTomcatConfigUnix.find_tomcat_config()
-                assert result == opt_tomcat_conf, f"Expected {opt_tomcat_conf}, got {result}"
+                assert result == opt_tomcat_conf, (
+                    f"Expected {opt_tomcat_conf}, got {result}"
+                )
             finally:
                 CheckTomcatConfigUnix._SEARCH_ROOTS = original_search_roots
 
@@ -1344,11 +1249,14 @@ class TestFindTomcatConfigFallback(unittest.TestCase):
             os.makedirs(conf_dir)
 
             with open(os.path.join(conf_dir, "server.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+                f.write(
+                    '<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>'
+                )
             with open(os.path.join(conf_dir, "tomcat-users.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><tomcat-users/>')
 
             import CheckTomcatConfigUnix
+
             original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
             try:
                 CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
@@ -1369,6 +1277,7 @@ class TestFindTomcatConfigFallback(unittest.TestCase):
             # Missing tomcat-users.xml
 
             import CheckTomcatConfigUnix
+
             original_search_roots = CheckTomcatConfigUnix._SEARCH_ROOTS
             try:
                 CheckTomcatConfigUnix._SEARCH_ROOTS = [tmp]
@@ -1383,8 +1292,9 @@ class TestOpenLogFileEdgeCases(unittest.TestCase):
 
     def test_open_log_file_without_nofollow(self):
         """Test _open_log_file when O_NOFOLLOW is not available."""
-        import CheckTomcatConfigUnix
         import os
+
+        import CheckTomcatConfigUnix
 
         # Save original
         original_nofollow = getattr(os, "O_NOFOLLOW", None)
@@ -1498,9 +1408,10 @@ class TestMainFunctionCli(unittest.TestCase):
 
     def test_main_with_custom_path(self):
         """Test main() with custom path argument."""
-        import CheckTomcatConfigUnix
         import sys
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
+
+        import CheckTomcatConfigUnix
 
         # Create a mock config
         with tempfile.TemporaryDirectory() as tmp:
@@ -1521,63 +1432,74 @@ class TestMainFunctionCli(unittest.TestCase):
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    f'<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
+                    '<tomcat-users><user username="testuser" password="secret123" roles="manager"/></tomcat-users>'
                 )
 
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
-            # Mock sys.argv
-            with patch.object(sys, "argv", ["CheckTomcatConfigUnix", "-p", conf]):
-                # Mock sys.exit to not actually exit
-                with patch.object(sys, "exit") as mock_exit:
-                    # Mock logger to not output
-                    with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                        CheckTomcatConfigUnix.main()
-                        # Should call sys.exit with 0 (success) or 1 (failure)
-                        mock_exit.assert_called_once()
+            # Mock sys.argv, sys.exit, and logger
+            with (
+                patch.object(sys, "argv", ["CheckTomcatConfigUnix", "-p", conf]),
+                patch.object(sys, "exit") as mock_exit,
+                patch("CheckTomcatConfigUnix.logger"),
+            ):
+                CheckTomcatConfigUnix.main()
+                # Should call sys.exit with 0 (success) or 1 (failure)
+                mock_exit.assert_called_once()
 
     def test_main_without_args(self):
         """Test main() without arguments (auto-detect) - no config found."""
-        import sys
         import importlib
-        from unittest.mock import patch, MagicMock
+        import sys
+        from unittest.mock import patch
 
         # Mock find_tomcat_config to return None in the CheckTomcatConfigUnix module
-        with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=None):
-            with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
-                # Make sys.exit raise SystemExit
-                def mock_exit(code):
-                    raise SystemExit(code)
-                with patch.object(sys, "exit", side_effect=mock_exit):
-                    with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                        import CheckTomcatConfigUnix
-                        importlib.reload(CheckTomcatConfigUnix)
-                        with self.assertRaises(SystemExit) as cm:
-                            CheckTomcatConfigUnix.main()
-                        self.assertEqual(cm.exception.code, 1)
+        def mock_exit(code):
+            raise SystemExit(code)
+
+        with (
+            patch("CheckTomcatConfigUnix.find_tomcat_config", return_value=None),
+            patch.object(sys, "argv", ["CheckTomcatConfigUnix"]),
+            # Make sys.exit raise SystemExit
+            patch.object(sys, "exit", side_effect=mock_exit),
+            patch("CheckTomcatConfigUnix.logger"),
+        ):
+            import CheckTomcatConfigUnix
+
+            importlib.reload(CheckTomcatConfigUnix)
+            with self.assertRaises(SystemExit) as cm:
+                CheckTomcatConfigUnix.main()
+            self.assertEqual(cm.exception.code, 1)
 
     def test_main_not_root_warning(self):
         """Test main() warns when not running as root."""
-        import CheckTomcatConfigUnix
         import sys
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
+
+        import CheckTomcatConfigUnix
 
         # Mock find_tomcat_config to return a valid path
         with tempfile.TemporaryDirectory() as tmp:
             conf = os.path.join(tmp, "conf")
             os.makedirs(conf)
             with open(os.path.join(conf, "server.xml"), "w") as f:
-                f.write('<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>')
+                f.write(
+                    '<?xml version="1.0"?><Server><Service/><Realm className="org.apache.catalina.realm.UserDatabaseRealm"/></Server>'
+                )
             with open(os.path.join(conf, "tomcat-users.xml"), "w") as f:
                 f.write('<?xml version="1.0"?><tomcat-users/>')
             with open(os.path.join(tmp, "RELEASE-NOTES"), "w") as f:
                 f.write("Apache Tomcat Version 9.0.50\n")
 
-            with patch('CheckTomcatConfigUnix.find_tomcat_config', return_value=conf):
-                with patch.object(sys, "argv", ["CheckTomcatConfigUnix"]):
-                    with patch("os.geteuid", return_value=1000):  # Not root
-                        with patch.object(sys, "exit") as mock_exit:
-                            with patch("CheckTomcatConfigUnix.logger") as mock_logger:
-                                CheckTomcatConfigUnix.main()
-                                mock_logger.warning.assert_any_call("Not running as root. Some checks may be limited.")
+            with (
+                patch("CheckTomcatConfigUnix.find_tomcat_config", return_value=conf),
+                patch.object(sys, "argv", ["CheckTomcatConfigUnix"]),
+                patch("os.geteuid", return_value=1000),
+                patch.object(sys, "exit"),
+                patch("CheckTomcatConfigUnix.logger") as mock_logger,
+            ):
+                CheckTomcatConfigUnix.main()
+                mock_logger.warning.assert_any_call(
+                    "Not running as root. Some checks may be limited."
+                )

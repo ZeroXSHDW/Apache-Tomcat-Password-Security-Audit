@@ -563,6 +563,23 @@ class TestCompliance:
                 f"Version {version}: Expected Non-compliant, got {result}"
             )
 
+    def test_check_user_compliance_unknown_version(self):
+        """Unknown Tomcat version should be Non-compliant for user compliance."""
+        config = ServerConfig(
+            credential_handler="org.apache.catalina.realm.MessageDigestCredentialHandler",
+            algorithm="SHA-256",
+            iterations=10000,
+            salt_length=16,
+        )
+        user = UserInfo(
+            username="test",
+            password="94f9b6c88f1b2b3b3363b7f4174480c1b3913b8200cb0a50f2974f2bc90bc774",
+            roles="r",
+        )
+        user.password_type, user.is_secure = detect_password_type(user.password)
+        result = check_user_compliance("11.0", user, config)
+        assert result == "Non-compliant", f"Expected Non-compliant, got {result}"
+
     # New comprehensive compliance tests
     def test_check_config_compliance_70_sha256_proper_salt(self):
         """7.0 with SHA-256, proper iterations and salt should be Compliant."""

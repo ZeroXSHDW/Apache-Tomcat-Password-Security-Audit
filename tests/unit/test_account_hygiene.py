@@ -25,11 +25,8 @@ sys.path.insert(
 
 import CheckTomcatConfigUnix as audit
 
-
-def _cleanup_tree(path: str) -> None:
-    import shutil
-
-    shutil.rmtree(path, ignore_errors=True)
+# Import shared helper from conftest.py to avoid duplicate definitions
+from conftest import _cleanup_tree  # noqa: F401 - Imported via pytest, added for explicit access
 
 
 def _user(username: str, password: str, roles: str = "tomcat") -> audit.UserInfo:
