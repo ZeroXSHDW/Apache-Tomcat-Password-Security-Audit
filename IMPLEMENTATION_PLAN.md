@@ -1,554 +1,358 @@
-# Implementation Plan: ECC Integration for Apache Tomcat Password Security Audit
+# Implementation Plan: Apache Tomcat Password Security Audit
 
-## Executive Summary
+## Overview
 
-This plan outlines the phased implementation to integrate the Apache Tomcat Password Security Audit project with the ECC (Extensible Code Companion) framework. The project currently has 251 passing tests with 91% coverage and requires ECC agents, hooks, and enhanced skills for better development workflow integration.
+This plan provides a structured analysis and roadmap for the Apache Tomcat Password Security Audit project. The project consists of core audit logic, a FastAPI module, and a CLI interface for auditing Tomcat password security compliance against NIST 800-53 IA-5 and CIS Apache Tomcat Benchmark requirements.
 
 ---
 
 ## Current State Assessment
 
-### ✅ Completed Features
-- **Core Audit Engine**: `CheckTomcatConfigUnix.py` - 347 statements, 93% coverage
-- **HTTP API**: `security_scan.py` - FastAPI REST API with `/security-scan` endpoint
-- **Password Detection**: Classifies 7+ password types (Plaintext, MD5, SHA1, SHA256, SHA512, Salted_MD5, Salted_PBKDF2)
-- **Compliance Checking**: NIST 800-53 IA-5 and CIS Tomcat Benchmark validation
-- **Account Hygiene**: Default account detection, duplicate username detection
-- **Test Coverage**: 251/251 tests passing, 91% overall coverage
+### What's Working
 
-### 🚧 ECC Integration Status
-- **Skills**: `skills/tdd/` exists but needs expansion
-- **Commands**: `commands/build-fix.md` exists
-- **Agents**: ❌ None created
-- **Hooks**: ❌ None created
+| Component | Status | Notes |
+|-----------|--------|-------|
+| **Password Type Detection** (`detect_password_type`) | ✅ Working | 47+ test cases covering plaintext, MD5, SHA1, SHA256, SHA512, Salted_MD5, Salted_PBKDF2 formats. Edge cases well-covered. |
+| **Compliance Checking** (`check_config_compliance`, `check_user_compliance`) | ✅ Working | Full version coverage (7.0, 8.0, 8.5, 9.0, 10.0, 10.1) with proper algorithm/iteration/salt validation. |
+| **Default Account Detection** (`find_default_accounts`) | ✅ Working | Case-insensitive matching of stock Tomcat accounts (tomcat, admin, manager, role1, both). |
+| **Duplicate Username Detection** (`find_duplicate_usernames`) | ✅ Working | Case-sensitive detection, reports each duplicate once. |
+| **Tomcat Version Detection** (`detect_tomcat_version`) | ✅ Working | Three methods: RELEASE-NOTES, directory name parsing, catalina.jar manifest. |
+| **XML Parsing with XXE Protection** (`_parse_xml_file`) | ✅ Working | Expat-based entity declaration rejection, handles malformed XML gracefully. |
+| **CSV Logging Security** (`write_csv_log`, `_open_log_file`) | ✅ Working | O_NOFOLLOW protection, file permission hardening (0600), CSV escaping. |
+| **FastAPI API Module** (`security_scan.py`) | ✅ Working | POST/GET /security-scan, /health, / endpoints. Full TestClient coverage. |
+| **CLI Module** (`cli_scan.py`) | ✅ Working | argparse with -p/--path and -d/--details flags, JSON output. |
+| **End-to-End Audit** (`audit_tomcat_config`) | ✅ Working | Full integration from version detection to overall status. |
 
----
+### What Needs Improvement
 
-## Phase 1: Security Skill (Days 1-2)
-
-### 1.1 Create Security Review Skill
-
-Create `skills/tomcat-security/SKILL.md` with:
-
-```markdown
----
-name: tomcat-security
-description: Apache Tomcat password security compliance - NIST 800-53 IA-5 and CIS Benchmark
-origin: ECC
----
-
-# Apache Tomcat Password Security Audit
-
-## When to Activate
-- When reviewing Tomcat configuration code
-- When implementing password detection logic
-- When auditing credential handling code
-- When checking compliance with NIST/CIS standards
-
-## Core Concepts
-
-### Password Types (Secure vs Insecure)
-- **Plaintext**: Directly readable passwords → Always Insecure
-- **Hashed_MD5**: 32-char hex → Insecure (MD5 is broken)
-- **Hashed_SHA1**: 40-char hex → Insecure (SHA1 is deprecated)
-- **Hashed_SHA256**: 64-char hex → Secure for Tomcat 7.0, Insecure for 8.x+
-- **Hashed_SHA512**: 128-char hex → Secure for 8.x, Insecure for 9.x+
-- **Salted_MD5**: 32-char hash:salt → Insecure (MD5, salt doesn't help)
-- **Salted_PBKDF2**: hash:salt (hash≥32, salt≥16) → Secure for 8.x+
-
-### Version-Specific Requirements
-| Version | Handler | Algorithm | Iterations | Salt Length |
-|---------|---------|-----------|------------|-------------|
-| 7.0 | MessageDigestCredentialHandler | SHA-256 | ≥10000 | ≥16 |
-| 8.0/8.5 | MessageDigestCredentialHandler | SHA-512 | ≥10000 | ≥16 |
-| 9.0+/10.0/10.1 | SecretKeyCredentialHandler | PBKDF2WithHmacSHA512 | ≥10000 | ≥16 |
-
-### Security Checks
-1. **XML Parsing**: Must reject `<!ENTITY>` declarations (XXE protection)
-2. **CSV Logging**: Use `O_NOFOLLOW` and mode `0600` for symlink protection
-3. **Password Redaction**: Always redact in API responses with `***REDACTED***`
-4. **Default Accounts**: Flag `tomcat`, `admin`, `manager`, `role1`, `both`
-
-## Code Examples
-
-### XXE Protection in XML Parsing
-```python
-def _parse_xml_file(path: str) -> ET.ElementTree:
-    validator = expat.ParserCreate()
-    
-    def _reject_entity(*_args: object) -> None:
-        raise ET.ParseError(f"XML entity declarations are not allowed: {path}")
-    
-    validator.EntityDeclHandler = _reject_entity
-    validator.Parse(data, True)
-    return ET.parse(path)
-```
-
-### Secure CSV Log Writing
-```python
-fd = os.open(LOG_FILE, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
-with os.fdopen(fd, "a", encoding="utf-8") as f:
-    escaped_message = message.replace('"', '""')
-    f.write(f'{timestamp},"{escaped_message}"\n')
-```
-
-## Anti-Patterns
-
-### ❌ Storing Passwords Without Salt
-```python
-# WRONG - MD5 hashes can be cracked
-config.hash_mode = "MD5"
-```
-
-### ❌ Hardcoding Log Paths
-```python
-# WRONG - /tmp can have race conditions
-LOG_FILE = "/tmp/app.csv"
-```
-
-### ❌ Missing XML Entity Protection
-```python
-# WRONG - Vulnerable to XXE attacks
-ET.parse(path)  # No entity rejection
-```
-
-## Best Practices
-
-✅ **Always detect Tomcat version** before applying compliance rules  
-✅ **Validate credential handler** matches version requirements  
-✅ **Use PBKDF2 with 16+ char salt** for modern Tomcat versions  
-✅ **Reject XML entity declarations** in all Tomcat config files  
-✅ **Sanitize CSV output** to prevent injection attacks  
-✅ **Test both success and failure paths** in security code  
-
-## Related Skills
-- `python-patterns/` — Python security coding patterns
-- `tdd/` — Test-driven development for security features
-- `security-reviewer/` — General security vulnerability detection
-```
-
-### 1.2 Update TDD Skill
-Enhance `skills/tdd/SKILL.md` with Tomcat-specific examples:
-
-- Add tests for `detect_password_type()` edge cases
-- Add tests for `check_user_compliance()` version matrix
-- Add XML parsing security tests
-- Add CSV log security tests
+| Area | Issue | Priority |
+|------|-------|----------|
+| **API Response Format** | Inconsistent `config_path` field (sometimes None, sometimes path) in `run_security_scan` | Medium |
+| **Version Auto-Detection** | `run_security_scan` auto-detection may return `tomcat_version=None` without clear error | Medium |
+| **Missing `key_length` in Server Config** | `ServerConfig` dataclass has `key_length` but it's not always populated from `parse_server_xml` | Low |
+| **Test Coverage Gaps** | Several edge cases untested (see Test Coverage Gaps section) | High |
+| **Documentation** | Limited inline documentation for some functions | Low |
+| **CLI Exit Code Consistency** | Exit code 1 for both errors and insecure configs (no distinction) | Low |
 
 ---
 
-## Phase 2: Command Enhancement (Day 3)
+## Prioritized Features
 
-### 2.1 Create Audit Command
+### Phase 1: High Priority (Test Coverage & Bug Fixes)
 
-Create `commands/audit.md`:
+#### 1.1 Enhance Password Type Detection Edge Cases
+- **File**: `src/unix/Audit/python/CheckTomcatConfigUnix.py`
+- **Changes**: 
+  - Add tests for password formats currently unhandled (e.g., 33-char hash without colon, 41-char hash)
+  - Ensure `detect_password_type` correctly handles all hex length combinations
+  - Verify colon-at-end and colon-at-start edge cases
 
-```markdown
----
-description: Run Tomcat configuration security audit with CLI
----
+#### 1.2 Expand Compliance Test Coverage
+- **File**: `tests/unit/test_compliance.py`
+- **Changes**:
+  - Add tests for all version/algorithm/salt/iteration combinations
+  - Test unknown version handling (already partially covered)
+  - Add tests for configuration mismatch scenarios
 
-# Tomcat Audit
+#### 1.3 API Response Consistency
+- **File**: `src/api/security_scan.py`
+- **Changes**:
+  - Ensure `config_path` is always set (either provided path or auto-detected path)
+  - Add clear error messages when version auto-detection fails
+  - Standardize `tomcat_version` field behavior
 
-## Purpose
+#### 1.4 CLI Enhancement
+- **File**: `src/api/cli_scan.py`
+- **Changes**:
+  - Add `--verbose` flag for detailed output
+  - Add `--output-format` flag (json, yaml, table)
+  - Improve error messages for missing config files
 
-Run a security audit on Apache Tomcat configuration files to verify compliance with NIST 800-53 IA-5 and CIS Tomcat Benchmark standards.
+### Phase 2: Medium Priority (Refactoring & Features)
 
-## Usage
+#### 2.1 ServerConfig Key Length Population
+- **File**: `src/unix/Audit/python/CheckTomcatConfigUnix.py`
+- **Changes**:
+  - Ensure `parse_server_xml` always populates `key_length` from CredentialHandler
+  - Add `key_length` to `ServerConfig` default and compliance checks
+  - Expose `key_length` in API response models
 
-```
-/tomcat-audit [options]
-/tomcat-audit -p /path/to/tomcat/conf
-```
+#### 2.2 Add PBKDF2 Status Field to UserInfo
+- **File**: `src/unix/Audit/python/CheckTomcatConfigUnix.py`
+- **Changes**:
+  - Add `is_secure` consideration based on both password type AND credential config
+  - Enhance `check_user_compliance` to return detailed reason for non-compliance
+  - Add `password_strength` field to UserInfo
 
-## Workflow
+#### 2.3 API Enhanced Endpoints
+- **File**: `src/api/security_scan.py`
+- **Changes**:
+  - Add `GET /security-scan/health` with detailed status
+  - Add support for batch scanning multiple configs
+  - Add response summarization (total users, compliant count, etc.)
 
-1. **Auto-detect** Tomcat configuration (via CATALINA_BASE, CATALINA_HOME, or common paths)
-2. **Detect** Tomcat version from RELEASE-NOTES, directory name, or catalina.jar manifest
-3. **Parse** server.xml for CredentialHandler configuration
-4. **Parse** tomcat-users.xml for user accounts
-5. **Validate** password storage formats
-6. **Check** compliance with version-specific requirements
-7. **Flag** default accounts and duplicate usernames
-8. **Write** audit log to CSV file
+#### 2.4 Windows Support Enhancement
+- **File**: `src/unix/Audit/python/CheckTomcatConfigUnix.py` and `src/windows/`
+- **Changes**:
+  - Ensure Windows path detection works similarly
+  - Add Windows-specific default account lists if needed
+  - Test version detection on Windows directory naming conventions
 
-## Output
+### Phase 3: Low Priority (Polish & Documentation)
 
-- Console output with pass/fail status
-- CSV audit log with timestamp and findings
-- Exit code 0 (secure) or 1 (insecure)
+#### 3.1 Comprehensive Documentation
+- **File**: Various
+- **Changes**:
+  - Add docstrings to all public functions missing them
+  - Create README with usage examples
+  - Document API response format
+  - Create changelog entries for each release
 
-## Examples
+#### 3.2 Performance Optimization
+- **File**: `src/unix/Audit/python/CheckTomcatConfigUnix.py`
+- **Changes**:
+  - Cache VERSION_COMPLIANCE lookups
+  - Optimize password type detection regex patterns
+  - Parallel user compliance checking for large user bases
 
-### Auto-detect Tomcat installation
-```
-tomcat-audit
-# Output: Config Path: /opt/tomcat/conf
-#         Tomcat Version: 9.0
-#         Overall Status: Secure
-```
-
-### Audit specific configuration
-```
-tomcat-audit -p /usr/local/apache-tomcat-9.0.85/conf
-```
-
-## Exit Codes
-
-- `0`: Configuration is secure
-- `1`: Configuration has security issues or error occurred
-```
-
-### 2.2 Create API Command
-
-Create `commands/api.md`:
-
-```markdown
----
-description: Start the Tomcat security scan HTTP API server
----
-
-# Security Scan API
-
-## Purpose
-
-Start the FastAPI REST API server for Tomcat password security audits. Enables integration with OpenCode hooks, IDEs, and CI/CD pipelines.
-
-## Usage
-
-```
-/tomcat-security-scan-api
-uvicorn src.api.security_scan:app --host 0.0.0.0 --port 8000
-```
-
-## Workflow
-
-1. **Start** FastAPI server on port 8000
-2. **Accept** POST/GET requests to `/security-scan`
-3. **Execute** security audit with provided config_path
-4. **Return** JSON response with compliance findings
-
-## Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/security-scan` | Run audit with JSON body |
-| GET | `/security-scan` | Run audit with query params |
-| GET | `/health` | Health check |
-| GET | `/` | API information |
-
-## Examples
-
-### POST Request
-```bash
-curl -X POST http://localhost:8000/security-scan \
-  -H "Content-Type: application/json" \
-  -d '{"config_path": "/opt/tomcat/conf"}'
-```
-
-### GET Request
-```bash
-curl "http://localhost:8000/security-scan?config_path=/opt/tomcat/conf&include_details=true"
-```
-
-### Health Check
-```bash
-curl http://localhost:8000/health
-# Response: {"status": "healthy", "service": "tomcat-security-audit"}
-```
-
-## Response Format
-
-```json
-{
-  "success": true,
-  "result": {
-    "scan_timestamp": "2024-01-15T10:00:00Z",
-    "config_path": "/opt/tomcat/conf",
-    "tomcat_version": "9.0",
-    "server_compliance": "Compliant",
-    "users": [...],
-    "overall_status": "Secure",
-    "findings": []
-  },
-  "message": "Scan completed successfully"
-}
-```
-
-## Integration
-
-Integrate with OpenCode hooks for automatic security scanning:
-
-```json
-{
-  "matcher": "tool == \"Edit\" && tool_input.file_path matches \"tomcat-users\\.xml$\"",
-  "hooks": [
-    {
-      "type": "command",
-      "command": "curl -X POST http://localhost:8000/security-scan -H 'Content-Type: application/json' -d '{\"config_path\": \"/opt/tomcat/conf\"}' | jq '.result.overall_status'"
-    }
-  ],
-  "description": "Validate Tomcat user config after editing"
-}
-```
-```
+#### 33. Add Integration Test Suites
+- **File**: `tests/`
+- **Changes**:
+  - Create integration test fixtures for common Tomcat versions
+  - Add Docker-based integration tests
+  - Create CI pipeline test workflows
 
 ---
 
-## Phase 3: Agent Creation (Days 4-5)
+## Test Coverage Gaps
 
-### 3.1 Create Tomcat Security Reviewer Agent
+### Currently Missing Test Scenarios
 
-Create `agents/tomcat-security-reviewer.md`:
+| Category | Missing Tests | Impact |
+|----------|--------------|--------|
+| **Password Detection** | - 33-char hex hash without colon<br>- 41-char hex hash without colon<br>- Mixed case hex with colon starting non-hex | Low - currently returns Plaintext, verify correctness |
+| **Compliance Checking** | - 7.0 with Salted_PBKDF2 and proper config<br>- 8.5 with SecretKeyCredentialHandler<br>- 9.0/10.x with MessageDigestCredentialHandler | Medium - verify cross-version behavior |
+| **XML Parsing** | - Empty XML files<br>- XML with comments<br>- XML with processing instructions<br>- Very large XML files | Low - already handles most edge cases |
+| **Default Accounts** | - Case variations (TOMCAT, Tomcat, tomcat)<br>- Partially renamed accounts (tomcat_svc, admin_group)<br>- Accounts with special characters in username | Low - case-insensitive already works |
+| **Duplicate Usernames** | - Three+ same usernames<br>- Case sensitivity edge cases<br>- Duplicate with different case | Low - already well tested |
+| **API Endpoints** | - Malformed POST body<br>- Very large config_path strings<br>- Concurrent requests<br>- Timeout handling | Medium - security scan API robustness |
+| **CLI** | - Invalid argument combinations<br>- Missing required arguments<br>- Help output formatting<br>- Version flag | Low - argparse handles most |
+| **End-to-End Audit** | - Mixed compliant/non-compliant users<br>- Server config compliant but users non-compliant<br>- Users compliant but server config non-compliant | Medium - verify overall status logic |
 
-```markdown
----
-name: tomcat-security-reviewer
-description: Specialized code review for Apache Tomcat password security compliance - validates NIST 800-53 IA-5 and CIS Benchmark adherence
-tools: Read, Write, Edit, Bash, Grep, Glob
-model: sonnet
----
+### Test Data Gaps
 
-You are a Tomcat Security Code Reviewer specialist.
-
-## Your Role
-
-- Review Tomcat configuration parsing code for security compliance
-- Validate password type detection logic correctness
-- Check XML parsing for XXE vulnerability protection
-- Verify CSV logging security (symlink protection, proper permissions)
-- Ensure password redaction in API responses
-- Validate version-specific compliance checking logic
-
-## What You DO
-
-- Analyze password detection algorithm thoroughly
-- Check XML parsing for entity declaration rejection
-- Review file permission handling in log writing
-- Verify all 6 Tomcat versions (7.0, 8.0, 8.5, 9.0, 10.0, 10.1) compliance rules
-- Ensure default account detection is case-insensitive
-- Validate duplicate username detection logic
-
-## What You DO NOT
-
-- Do not modify production code directly
-- Do not approve code without test coverage
-- Do not ignore failing security tests
-
-## Workflow
-
-### Step 1: Understand
-Review the Tomcat security audit codebase in src/unix/Audit/python/CheckTomcatConfigUnix.py and src/api/security_scan.py
-
-### Step 2: Execute
-Look for:
-- Password type detection edge cases (empty, single char, double colon, non-hex)
-- Version-specific compliance rules enforcement
-- XML entity rejection in parsing
-- Secure file operations (O_NOFOLLOW, 0600)
-- Password redaction in API responses
-- Default account case-insensitive matching
-
-### Step 3: Verify
-- All security-sensitive functions have 100% test coverage
-- All version combinations have tests
-- All edge cases in password detection are tested
-- Symlink protection in CSV logging is tested
-
-## Output Format
-
-Return a structured review:
-- **Security Issues**: List any vulnerabilities found
-- **Coverage Gaps**: Missing test cases for security features
-- **Recommendations**: Prioritized fixes needed
-```
-
-### 3.2 Create Account Hygiene Agent
-
-Create `agents/account-hygiene.md`:
-
-```markdown
----
-name: account-hygiene
-description: Reviewer for Tomcat account hygiene - default accounts, duplicate usernames, password strength
-tools: Read, Grep, Bash, Glob
-model: sonnet
----
-
-You are a Tomcat Account Hygiene specialist focusing on identity and access management.
-
-## Your Role
-
-- Review tomcat-users.xml parsing for account detection
-- Validate default account detection (tomcat, admin, manager, role1, both)
-- Check duplicate username detection logic
-- Verify password strength requirements per Tomcat version
-- Ensure CIS Apache Tomcat Benchmark compliance
-
-## Workflow
-
-### Step 1: Parse Analysis
-Check how users are extracted from tomcat-users.xml using XPath with namespace handling
-
-### Step 2: Account Validation
-Verify:
-- Default account detection is case-insensitive
-- Duplicate detection is case-sensitive (as Tomcat does)
-- Role assignments are properly extracted
-
-### Step 3: Password Analysis
-Review:
-- Password type detection for all formats
-- Salt length requirements enforcement
-- PBKDF2 secure password validation
-
-## Output Format
-
-Report on:
-- Default accounts found
-- Duplicate username issues
-- Insecure password types detected
-- Recommendations for remediation
-```
+| Scenario | Current Test Coverage | Required |
+|----------|--------------------|----------|
+| All users non-compliant | ✅ Covered | Verify overall "Insecure" status |
+| All users compliant + default account | ❌ Missing | Should flag "Insecure" due to default account |
+| Server non-compliant + compliant users | ✅ Covered | Verify overall "Insecure" status |
+| Empty users + compliant server | ✅ Covered | Should be "Secure" |
+| Duplicate usernames only | ✅ Covered | Should flag "Insecure" |
+| PBKDF2 with short salt | ✅ Covered | Should be non-compliant |
 
 ---
 
-## Phase 4: Hook Integration (Day 6)
+## Refactoring Opportunities
 
-### 4.1 Create PreToolUse Hooks
+### Code Quality Improvements
 
-Create `hooks/hooks.json`:
+#### 4.1 Function Decomposition
+- **Current**: `check_user_compliance` is 50+ lines with multiple nested if/else blocks
+- **Refactor**: Extract version-specific compliance rules into separate helper functions or a strategy pattern
+- **Benefit**: Easier to maintain, test, and extend for future Tomcat versions
 
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "tool == \"Edit\" && tool_input.file_path matches \"(tomcat-users\\\\.xml|server\\\\.xml)$\"",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo '[PreToolUse Hook] Validating XML file before edit' && xmllint --noout \"$file_path\" 2>/dev/null || echo '[Warning] Invalid XML detected - edit may corrupt the file'"
-          }
-        ],
-        "description": "Validate Tomcat XML files before editing to prevent corruption"
-      },
-      {
-        "matcher": "tool == \"Write\" && tool_input.file_path matches \"tomcat-users\\\\.xml$\"",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo '[PreToolUse Hook] Warning: Modifying tomcat-users.xml affects Tomcat authentication. Verify backup exists.'"
-          }
-        ],
-        "description": "Warn before modifying Tomcat users configuration"
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "tool == \"Edit\" && tool_input.file_path matches \"(tomcat-users\\\\.xml|server\\\\.xml)$\"",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -c \"import sys; sys.path.insert(0, 'src/unix/Audit/python'); from CheckTomcatConfigUnix import find_tomcat_config, parse_users_xml, parse_server_xml, audit_tomcat_config; conf = find_tomcat_config(); results = [] if not conf else []; print('Post-edit validation: Configuration files modified successfully')\""
-          }
-        ],
-        "description": "Auto-validate Tomcat XML after edit"
-      }
-    ]
-  }
-}
-```
+#### 4.2 Magic Values → Constants
+- **Current**: Iteration counts (10000, 100), salt lengths (16) scattered as literals
+- **Refactor**: Centralize all security requirements in `VERSION_COMPLIANCE` dict
+- **Benefit**: Single source of truth, easier version addition
 
-### 4.2 Add PostToolUse Hook for Code Quality
+#### 4.3 Type Hint Consistency
+- **Current**: Mixed typing (some functions have full type hints, others minimal)
+- **Refactor**: Add complete type hints to all public functions
+- **Benefit**: Better IDE support, earlier error detection
 
-Add to `hooks/hooks.json`:
+#### 4.4 Error Handling Standardization
+- **Current**: Mixed return styles (None, empty dicts, error strings, exceptions)
+- **Refactor**: Standardize on either result objects or explicit error exceptions
+- **Benefit**: Predictable code, easier error handling in API/CLI
 
-```json
-{
-  "matcher": "tool == \"Write\" && tool_input.file_path matches \"\\\\.py$\"",
-  "hooks": [
-    {
-      "type": "command",
-      "command": "ruff check \"$file_path\" --output-format=concise 2>/dev/null || echo '[lint] Run ruff check for issues'"
-    }
-  ],
-  "description": "Lint Python files after writing"
-}
-```
+#### 4.5 Decouple API from Audit Logic
+- **Current**: `run_security_scan` in API module imports and re-uses audit functions
+- **Refactor**: Create shared library module for audit logic, import from both CLI and API
+- **Benefit**: Single source of truth, easier testing
+
+#### 4.6 ServerConfig Enhancement
+- **Current**: `key_length` field exists but not always populated
+- **Refactor**: Ensure `parse_server_xml` consistently populates `key_length`, add to compliance checks
+- **Benefit**: Complete credential configuration reporting
+
+#### 4.7 Audit Result Object
+- **Current**: `audit_tomcat_config` returns boolean, uses logging for details
+- **Refactor**: Return detailed result object with findings, compliance breakdown, recommendations
+- **Benefit**: Richer API responses, better CLI output, actionable feedback
 
 ---
 
-## Phase 5: Testing & Coverage (Days 7-8)
+## Risk Assessment
 
-### 5.1 Add Missing Branch Coverage Tests
+### High Risk Areas
 
-Based on coverage report, add tests for:
+| Risk | Description | Mitigation |
+|------|-------------|------------|
+| **R1: Password Detection False Negatives** | New password formats may be incorrectly classified as secure | - Add comprehensive test cases for all hex lengths<br>- Implement unit tests for edge cases<br>- Code review of regex patterns |
+| **R2: Version Detection Failures** | Tomcat version not detected → audit falls back to "Unknown version = Non-compliant" | - Test all three detection methods thoroughly<br>- Add fallback logging when version cannot be detected<br>- Document supported version detection patterns |
+| **R3: XML Entity Injection (XXE)** | Malformed XML files could crash audit or cause security issues | - Expat parser already rejects entity declarations<br>- Ensure all XML parsing goes through `_parse_xml_file`<br>- Test with billion-laughs payloads |
+| **R4: CSV Log Symlink Attack** | Writing to /tmp/TomcatManager.csv could follow symlinks | - O_NOFOLLOW flag already implemented<br>- File permissions 0600<br>- Test symlink scenarios |
+| **R5: API Path Traversal** | Malicious `config_path` could access sensitive files | - Path validation in `run_security_scan`<br>- Verify directory contains required files<br>- Reject absolute paths outside expected locations |
 
-- FastAPI fallback import path
-- `map_full_version()` edge cases (versions without dots, unknown versions)
-- `detect_tomcat_version()` exception handling
-- XML parsing error paths
-- CSV log file error handling
-- API endpoint exception handling
-- `main()` CLI argument edge cases
+### Medium Risk Areas
 
-### 5.2 Add E2E Tests
+| Risk | Description | Mitigation |
+|------|-------------|------------|
+| **R6: Compliance Logic Bugs** | Version/algorithm/salt interaction errors undetected in production | - Extensive unit testing for all version combinations<br>- Manual review of each compliance rule<br>- Add integration tests with real Tomcat configs |
+| **R7: Backwards Compatibility** | Changing `ServerConfig` or `UserInfo` fields breaks existing code | - Add new fields, don't remove existing ones<br>- Keep default values for new fields<br>- Deprecate old behaviors gradually |
+| **R8: Performance Degradation** | Large tomcat-users.xml files cause slow audits | - Profile with 100+ users<br>- Consider streaming XML parsing if needed<br>- Cache version detection results |
+| **R9: Dependencies FastAPI Optional** | FastAPI not installed → API module fails at import | - Keep FASTAPI_AVAILABLE flag<br>- Document optional dependency<br>- Add graceful degradation message |
 
-Create `tests/e2e/test_audit_flows.py`:
+### Low Risk Areas
 
-```python
-def test_full_audit_secure_config():
-    """End-to-end: Secure Tomcat 9.0 configuration passes audit."""
-    ...
+| Risk | Description | Mitigation |
+|------|-------------|------------|
+| **R10: CLI Input Edge Cases** | Unusual argument combinations cause unexpected behavior | - Test argument parsing edge cases<br>- Validate path existence before audit<br>- Help text covers all options |
+| **R11: Locale/Encoding Issues** | Non-ASCII characters in passwords or usernames | - UTF-8 handling already in place<br>- Test with international characters<br>- Verify regex patterns work with Unicode |
+| **R12: Concurrent Audit Runs** | Multiple audit instances writing to same log file | - Log file uses append mode with O_NOFOLLOW<br>- Each audit writes timestamped records<br>- Consider log rotation for long-running scenarios |
 
-def test_full_audit_insecure_plaintext():
-    """End-to-end: Plaintext password fails audit."""
-    ...
-```
+### Showstopper Risks (Must Fix Before Release)
 
-### 5.3 Achieve 100% Branch Coverage
-
-Target: 100% branch coverage on all security-sensitive code paths.
-
----
-
-## Priority Matrix
-
-| Priority | Task | Effort | Impact |
-|----------|------|--------|--------|
-| P0 | Security Review Skill | 1 day | High - Documentation |
-| P0 | Tomcat Security Reviewer Agent | 1 day | High - Automation |
-| P1 | Audit Command | 0.5 day | Medium - Usability |
-| P1 | Account Hygiene Agent | 0.5 day | Medium - Automation |
-| P2 | Pre/Post Tool Hooks | 1 day | Medium - Workflow |
-| P2 | Missing Coverage Tests | 2 days | High - Reliability |
+1. **Any password type that should be flagged as insecure but isn't** - Critical security issue
+2. **Version detection returning wrong version** - Leads to incorrect compliance assessment
+3. **XML parsing crash on hostile inputs** - Potential DoS vector
+4. **CSV log following symlinks** - Security vulnerability in shared /tmp directory
+5. **API accepting invalid config paths without error** - Poor user experience, potential misuse
 
 ---
 
-## Success Metrics
+## Implementation Roadmap
 
-- [ ] Security skill follows ECC template with comprehensive examples
-- [ ] All 218 existing tests continue to pass
-- [ ] New agent has clear activation criteria
-- [ ] Hooks are specific with non-broad matching
-- [ ] Branch coverage ≥ 100% on security-sensitive functions
-- [ ] E2E tests cover full audit flows
-- [ ] No security vulnerabilities introduced
+### Sprint 1: Foundation & Test Coverage (1 week)
+- [ ] Add missing password detection edge case tests
+- [ ] Expand compliance test coverage for all version combinations
+- [ ] Fix API `config_path` consistency issue
+- [ ] Review and standardize error handling
+
+### Sprint 2: Refinement & Polish (1 week)
+- [ ] Refactor `check_user_compliance` for readability
+- [ ] Ensure `key_length` consistently populated in `ServerConfig`
+- [ ] Enhance CLI with --verbose and --output-format flags
+- [ ] Add docstrings to all public functions
+
+### Sprint 3: API Enhancements (1 week)
+- [ ] Add detailed health endpoint
+- [ ] Standardize response format across all endpoints
+- [ ] Add batch scan capability
+- [ ] Improve error messages and validation
+
+### Sprint 4: Documentation & Release (1 week)
+- [ ] Update README with usage examples
+- [ ] Create API documentation
+- [ ] Run full test suite, fix any failures
+- [ ] Generate changelog entry
+
+### Sprint 5: Optional Enhancements (ongoing)
+- [ ] Windows support verification
+- [ ] Performance benchmarking
+- [ ] Integration test suite development
+- [ ] Additional edge case coverage
 
 ---
 
-## Implementation Order
+## Success Criteria
 
-1. **Week 1**: Security Skill + TDD Enhancement + Audit Command
-2. **Week 2**: Security Reviewer Agent + Account Hygiene Agent
-3. **Week 3**: Hook Integration + Test Coverage Enhancement
+### Minimum Viable Success
+- [ ] 80%+ test coverage across all modules
+- [ ] All password type detection edge cases tested and passing
+- [ ] All Tomcat version compliance rules verified
+- [ ] API endpoints return consistent, valid JSON
+- [ ] CLI produces correct JSON output with proper exit codes
+- [ ] No security vulnerabilities (XXE, symlink attacks, path traversal)
+- [ ] Documentation updated and accurate
+
+### Stretch Goals
+- [ ] 95%+ test coverage
+- [ ] Windows platform fully supported and tested
+- [ ] Docker-based integration tests passing
+- [ ] Performance: audit of 100+ users completes in < 5 seconds
+- [ ] API supports OpenAPI/Swagger documentation generation
+- [ ] CLI supports configuration profiling and trend analysis
 
 ---
 
-## Notes
+## Files That Need Changes
 
-- All new code must pass mypy type checking with strict mode
-- All new functions must have 100% test coverage
-- Security-sensitive code must have explicit XXE/CSRF/injection protection comments
-- Follow Python 3.10+ type hint conventions throughout
+### Critical Changes (Must Do)
+
+1. **`src/unix/Audit/python/CheckTomcatConfigUnix.py`**
+   - Add missing password detection edge case handling
+   - Ensure `key_length` always populated from `parse_server_xml`
+   - Add `password_strength` or enhanced `is_consideration` to UserInfo
+   - Standardize error handling patterns
+
+2. **`src/api/security_scan.py`**
+   - Fix `config_path` always being set
+   - Standardize `tomcat_version` behavior
+   - Add detailed health endpoint
+   - Improve error messages and validation
+
+3. **`tests/unit/test_password_detection.py`**
+   - Add edge case tests for all hex lengths
+   - Test colon position edge cases
+   - Verify uppercase hex handling
+
+4. **`tests/unit/test_compliance.py`**
+   - Add tests for all version/algorithm/salt combinations
+   - Test unknown version handling
+   - Add comprehensive cross-version scenarios
+
+### Medium Priority Changes
+
+5. **`src/api/cli_scan.py`**
+   - Add --verbose flag
+   - Add --output-format flag
+   - Improve error messages
+
+6. **`tests/unit/test_security_scan_api.py`**
+   - Add malformed body tests
+   - Add concurrent request tests
+   - Add error response format validation
+
+7. **`src/unix/Audit/python/CheckTomcatConfigUnix.py`**
+   - Refactor `check_user_compliance` for readability
+   - Add comprehensive docstrings
+   - Ensure consistent type hints
+
+### Low Priority Changes
+
+8. **All test files** - Add edge case coverage as identified
+9. **`docs/` directory** - Update documentation
+10. **`pyproject.toml`** - Verify dependencies and scripts
+11. **`IMPLEMENTATION_PLAN.md`** - This file (create initially)
+
+---
+
+## Conclusion
+
+This implementation plan provides a comprehensive roadmap for improving the Apache Tomcat Password Security Audit project. The current codebase has solid foundations with good test coverage for core functionality, but several areas need attention:
+
+1. **Test coverage gaps** need to be filled, particularly for edge cases in password detection and compliance checking
+2. **API consistency** needs standardization (config_path, tomcat_version fields)
+3. **Code quality improvements** through refactoring and better type hints
+4. **Risk mitigation** for security-critical code paths (XXE, symlink attacks, password detection)
+
+By following the prioritized roadmap, the project can achieve:
+- 80%+ test coverage across all modules
+- Robust handling of all supported Tomcat versions (7.0 through 10.1)
+- Secure-by-default design with proper input validation
+- Clean, maintainable code that's easy to extend for future Tomcat versions
+- Professional API and CLI interfaces suitable for production use
+
+The plan is designed to be executed incrementally, with each sprint delivering tangible improvements while maintaining existing functionality. All changes should be accompanied by appropriate test coverage to prevent regression.
